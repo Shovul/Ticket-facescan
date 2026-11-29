@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Mail;
+using System.Text;
 using EventPass.Application.DTOs.Bookings;
 using EventPass.Application.Interfaces;
 using Microsoft.Extensions.Configuration;
@@ -24,13 +25,65 @@ public class BookingEmailSender(IConfiguration configuration, ILogger<BookingEma
                 EnableSsl = configuration.GetValue("BookingMail:EnableSsl", true),
                 Credentials = new NetworkCredential(configuration["BookingMail:Username"], configuration["BookingMail:Password"])
             };
+
+            var frontendBase = (configuration["Frontend:BaseUrl"] ?? "https://ticket-facescan.vercel.app").TrimEnd('/');
+            var myTicketsUrl = $"{frontendBase}/my-tickets";
+            var localStart = message.StartTime.ToLocalTime().ToString("HH:mm dd/MM/yyyy");
+
+            var ticketsHtml = new StringBuilder();
+            foreach (var t in message.Tickets)
+            {
+                ticketsHtml.Append($"""
+                    <div style="border:1px solid #cbd5e1;border-radius:12px;padding:14px 16px;margin-bottom:12px;background:#f8fafc;">
+                      <div style="font-size:12px;font-weight:700;color:#0f766e;text-transform:uppercase;margin-bottom:4px;">{WebUtility.HtmlEncode(t.TicketTypeName)}</div>
+                      <div style="font-size:16px;font-weight:700;color:#0f172a;margin-bottom:6px;">{WebUtility.HtmlEncode(t.AttendeeName)}</div>
+                      <div style="font-size:13px;color:#475569;">
+                        <strong>Mã định danh vé:</strong>
+                        <code style="background:#e2e8f0;padding:2px 6px;border-radius:4px;color:#0f172a;">{WebUtility.HtmlEncode(t.TicketCode)}</code>
+                      </div>
+                    </div>
+                """);
+            }
+
+            var htmlBody = $"""
+                <!DOCTYPE html>
+                <html lang="vi">
+                <body style="margin:0;padding:20px;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a;">
+                  <div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;">
+                    <div style="background:linear-gradient(135deg,#0f294a,#0f766e);padding:20px 24px;color:#ffffff;">
+                      <div style="font-size:12px;letter-spacing:1px;text-transform:uppercase;opacity:0.85;">EventPass Digital Ticket</div>
+                      <h2 style="margin:6px 0 0 0;font-size:20px;">{WebUtility.HtmlEncode(message.EventTitle)}</h2>
+                    </div>
+                    <div style="padding:20px 24px;">
+                      <p style="margin:0 0 14px 0;font-size:14px;color:#334155;line-height:1.6;">
+                        <strong>Thời gian:</strong> {localStart}<br/>
+                        <strong>Địa điểm:</strong> {WebUtility.HtmlEncode(message.Location)}<br/>
+                        <strong>Mã đơn hàng:</strong> {WebUtility.HtmlEncode(message.OrderCode)}
+                      </p>
+                      {ticketsHtml}
+                      <div style="text-align:center;margin:22px 0 14px 0;">
+                        <a href="{myTicketsUrl}" style="display:inline-block;background:#0f766e;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 24px;border-radius:8px;font-size:14px;">
+                          Mở Thẻ Vé Điện Tử &amp; QR Động (tự đổi mỗi 30s)
+                        </a>
+                      </div>
+                      <p style="margin:12px 0 0 0;font-size:12.5px;color:#64748b;line-height:1.5;">
+                        • Vui lòng hoàn tất Face ID để đi qua làn Kiosk nhận diện khuôn mặt siêu tốc (&lt; 1s).<br/>
+                        • Hệ thống chỉ chấp nhận <strong>mã QR động 30s</strong> hiển thị trực tiếp trên Thẻ Vé Điện Tử (chống chụp màn hình).<br/>
+                        • Nếu cần hỗ trợ đặc biệt, vui lòng xuất trình mã vé <code>PASS...</code> tại quầy hỗ trợ Admin để đối soát ảnh gốc.
+                      </p>
+                    </div>
+                  </div>
+                </body>
+                </html>
+            """;
+
             using var mail = new MailMessage(configuration["BookingMail:From"]!, message.Recipient)
             {
-                Subject = $"Vé sự kiện {message.EventTitle}",
-                Body = $"{message.EventTitle}\n{message.StartTime:O}\n{message.Location}\nĐơn: {message.OrderCode}\n\n"
-                    + string.Join("\n\n", message.Tickets.Select(t => $"{t.TicketTypeName}\n{t.AttendeeName}\nMã vé: {t.TicketCode}\nQR dự phòng: {t.QrCodeUrl}"))
-                    + "\n\nVui lòng hoàn tất Face ID trước khi vào làn nhận diện. Khi cần đối soát, xuất trình mã vé tại quầy hỗ trợ.",
-                BodyEncoding = System.Text.Encoding.UTF8, SubjectEncoding = System.Text.Encoding.UTF8
+                Subject = $"[EventPass] Vé điện tử: {message.EventTitle} ({message.OrderCode})",
+                Body = htmlBody,
+                IsBodyHtml = true,
+                BodyEncoding = Encoding.UTF8,
+                SubjectEncoding = Encoding.UTF8
             };
             await client.SendMailAsync(mail, ct);
             return true;

@@ -6,6 +6,7 @@ import { Camera, CheckCircle2, Clock3, RefreshCw, ShieldCheck, Ticket, Upload, U
 import { customerApi, eventSchedule, eventTime } from "../../../services/customerApi";
 import { ClaimTicket } from "../../../types/customer";
 import { useNotification } from "../../../components/shared/NotificationProvider";
+import DynamicTicketQr from "../../../components/shared/DynamicTicketQr";
 
 export default function ClaimPage() {
   const [claim, setClaim] = useState<ClaimTicket | null>(null);
@@ -269,10 +270,9 @@ export default function ClaimPage() {
                   </div>
                 </div>
 
-                {issuedTicket.qrCodeUrl && (
+                {issuedTicket.ticketCode && (
                   <div className="claim-pass-qr-wrap">
-                    <img src={issuedTicket.qrCodeUrl} width={140} height={140} alt="QR Vé điện tử" />
-                    <code>{issuedTicket.ticketCode}</code>
+                    <DynamicTicketQr ticketCode={issuedTicket.ticketCode} size={140} showCode />
                   </div>
                 )}
 

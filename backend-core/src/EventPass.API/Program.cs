@@ -130,11 +130,14 @@ if (string.IsNullOrWhiteSpace(builder.Configuration["BookingPayment:AccountNumbe
     builder.Configuration["BookingPayment:AccountName"] = builder.Configuration["BOOKING_ACCOUNT_NAME"] ?? "EVENTPASS PAYMENT";
 }
 
-var mailPass = builder.Configuration["BookingMail:Password"] ?? builder.Configuration["BOOKING_MAIL_PASSWORD"] ?? builder.Configuration["EmailSettings:SenderPassword"] ?? builder.Configuration["EMAIL_PASSWORD"];
-var mailUser = builder.Configuration["BookingMail:Username"] ?? builder.Configuration["BOOKING_MAIL_USERNAME"] ?? builder.Configuration["EmailSettings:SenderEmail"] ?? builder.Configuration["EMAIL_SENDER"];
-var mailFrom = builder.Configuration["BookingMail:From"] ?? builder.Configuration["BOOKING_MAIL_FROM"] ?? mailUser;
-var mailHost = builder.Configuration["BookingMail:Host"] ?? builder.Configuration["BOOKING_MAIL_HOST"] ?? builder.Configuration["EmailSettings:Server"] ?? builder.Configuration["EMAIL_SERVER"] ?? "smtp.gmail.com";
-var mailPort = builder.Configuration["BookingMail:Port"] ?? builder.Configuration["BOOKING_MAIL_PORT"] ?? builder.Configuration["EmailSettings:Port"] ?? builder.Configuration["EMAIL_PORT"] ?? "587";
+static string? FirstNonEmpty(params string?[] values) =>
+    values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
+
+var mailPass = FirstNonEmpty(builder.Configuration["BookingMail:Password"], builder.Configuration["BOOKING_MAIL_PASSWORD"], builder.Configuration["EmailSettings:SenderPassword"], builder.Configuration["EMAIL_PASSWORD"]);
+var mailUser = FirstNonEmpty(builder.Configuration["BookingMail:Username"], builder.Configuration["BOOKING_MAIL_USERNAME"], builder.Configuration["EmailSettings:SenderEmail"], builder.Configuration["EMAIL_SENDER"]);
+var mailFrom = FirstNonEmpty(builder.Configuration["BookingMail:From"], builder.Configuration["BOOKING_MAIL_FROM"], mailUser);
+var mailHost = FirstNonEmpty(builder.Configuration["BookingMail:Host"], builder.Configuration["BOOKING_MAIL_HOST"], builder.Configuration["EmailSettings:Server"], builder.Configuration["EMAIL_SERVER"], "smtp.gmail.com")!;
+var mailPort = FirstNonEmpty(builder.Configuration["BookingMail:Port"], builder.Configuration["BOOKING_MAIL_PORT"], builder.Configuration["EmailSettings:Port"], builder.Configuration["EMAIL_PORT"], "587")!;
 
 if (!string.IsNullOrEmpty(mailPass))
 {

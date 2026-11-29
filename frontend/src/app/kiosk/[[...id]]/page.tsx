@@ -6,6 +6,7 @@ import { useWebcam } from "../../../hooks/useWebcam";
 import { useKioskAudio } from "../../../hooks/useKioskAudio";
 import { useKioskSignalR } from "../../../hooks/useKioskSignalR";
 import { useQrScanner } from "../../../hooks/useQrScanner";
+import { verifyDynamicQrToken } from "../../../components/shared/DynamicTicketQr";
 import {
   saveOfflineTickets,
   getOfflineTicket,
@@ -248,10 +249,51 @@ export default function KioskPage( { params }: KioskPageProps) {
     }
   };
 
-  // 7. Check-in Cứu hộ bằng Mã vé / QR (Hỗ trợ Online & Offline)
-  const handleCheckinByCode = useCallback(async (code: string) => {
-    if (!code || isProcessing) return;
+  // 7. Check-in Cứu hộ bằng Mã vé / QR (Camera bắt buộc QR động EP2 30s; nhập tay mã PASS vẫn hỗ trợ)
+  const handleCheckinByCode = useCallback(async (rawCode: string, requireDynamicQr = false) => {
+    if (!rawCode || isProcessing) return;
     setShowQrModal(false);
+
+    let code = rawCode.trim();
+    if (requireDynamicQr && !code.startsWith("EP2|")) {
+      triggerResultDisplay({
+        success: false,
+        statusCode: "QR_INVALID",
+        message: "Mã QR tĩnh không hợp lệ tại làn Kiosk. Vui lòng mở Thẻ Vé Điện Tử QR động 30s trên ứng dụng!",
+        borderColor: "#EF4444",
+        ticketCode: code,
+      });
+      return;
+    }
+
+    if (code.startsWith("EP2|")) {
+      const parts = code.split("|");
+      const ticketCode = parts[1];
+      const qrWindow = Number(parts[2]);
+      const token = parts[3] || "";
+      if (!ticketCode || !Number.isFinite(qrWindow) || !verifyDynamicQrToken(ticketCode, qrWindow, token)) {
+        triggerResultDisplay({
+          success: false,
+          statusCode: "QR_INVALID",
+          message: "Mã QR không đúng định dạng hoặc chữ ký không hợp lệ!",
+          borderColor: "#EF4444",
+          ticketCode: ticketCode || code,
+        });
+        return;
+      }
+      const currentWindow = Math.floor(Date.now() / 30000);
+      if (Math.abs(currentWindow - qrWindow) > 1) {
+        triggerResultDisplay({
+          success: false,
+          statusCode: "QR_EXPIRED",
+          message: "Mã QR động đã hết hạn (quá 30 giây). Vui lòng dùng mã QR mới nhất trên ứng dụng!",
+          borderColor: "#EF4444",
+          ticketCode,
+        });
+        return;
+      }
+      code = ticketCode;
+    }
 
     if (isOnline) {
       setIsProcessing(true);
@@ -348,7 +390,7 @@ export default function KioskPage( { params }: KioskPageProps) {
     enabled: isQrScannerActive,
     onCodeScanned: (scannedCode) => {
       console.log("📷 [AUTO QR SCANNER] Nhận diện mã vé từ Camera:", scannedCode);
-      handleCheckinByCode(scannedCode);
+      handleCheckinByCode(scannedCode, true);
     },
     scanIntervalMs: 250,
   });

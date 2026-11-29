@@ -9,9 +9,11 @@ import { useCustomerHeaderKind } from "../../../components/customer/CustomerHead
 import BookingCheckout from "../../../components/customer/BookingCheckout";
 import TicketFaceModal from "../../../components/customer/TicketFaceModal";
 import { useNotification } from "../../../components/shared/NotificationProvider";
+import DynamicTicketQr from "../../../components/shared/DynamicTicketQr";
 import "../../../styles/customer-tickets.css";
 
 type CancelRequest = { order: Booking; part?: "free" | "paid" };
+
 const ticketStatus = (ticket: CustomerTicket) => ticket.status === "checkedin" ? "Đã vào cổng"
   : ticket.status === "cancelled" ? "Sự kiện hoặc vé đã hủy" : ticket.status === "expired" ? "Đã hết hạn"
     : ticket.hasFaceId ? "Sẵn sàng vào cổng" : "Cần nạp Face ID";
@@ -317,8 +319,7 @@ export default function MyTicketsPage() {
           </div>
         </div>
         <div className="pass-qr-box">
-          <img src={pass.ticket.qrCodeUrl} width={150} height={150} alt="QR dự phòng tại quầy hỗ trợ" />
-          <code>{pass.ticket.ticketCode}</code>
+          <DynamicTicketQr ticketCode={pass.ticket.ticketCode} size={150} showCode />
         </div>
         <p>Bước vào làn Kiosk nhận diện khi đã hoàn tất Face ID. Mã QR dùng để đối soát dự phòng.</p>
       </div>

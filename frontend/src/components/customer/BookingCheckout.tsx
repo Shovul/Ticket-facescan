@@ -9,6 +9,7 @@ import { Booking, BookingItem, PublicEvent } from "../../types/customer";
 import EventInfoPanel from "./EventInfoPanel";
 import { useCustomerHeaderKind } from "./CustomerHeader";
 import { useNotification } from "../shared/NotificationProvider";
+import DynamicTicketQr from "../shared/DynamicTicketQr";
 
 export function AttendeeForm({
   item,
@@ -913,7 +914,15 @@ export default function BookingCheckout({
                         disabled={pending}
                         onClick={async () => {
                           try {
-                            // Cập nhật tức thì trạng thái đơn hàng từ máy chủ khi người dùng chủ động kiểm tra
+                            const isLocalhost =
+                              typeof window !== "undefined" &&
+                              (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+                            if (isLocalhost) {
+                              // Môi trường Local: PayOS không thể gọi Webhook vào localhost -> xác nhận trực tiếp phục vụ kiểm thử/demo
+                              await mutate(() => customerApi.confirmPayment(code), "Thanh toán đã được xác nhận thành công!");
+                              return;
+                            }
+                            // Môi trường Cloud: kiểm tra tức thì trạng thái Webhook thật từ PayOS
                             const updated = await customerApi.booking(code);
                             apply(updated);
                             if (updated.paidAt) {
@@ -1021,8 +1030,8 @@ export default function BookingCheckout({
                         <span className="teal">Xem mã vé</span>
                       </summary>
                       <code className="ticket-code-tag">{item.ticketCode}</code>
-                      {item.qrCodeUrl && (
-                        <img className="issued-qr" src={item.qrCodeUrl} alt={`QR dự phòng vé ${item.ticketCode}`} />
+                      {item.ticketCode && (
+                        <DynamicTicketQr className="issued-qr" ticketCode={item.ticketCode} size={140} />
                       )}
                       <p className="booking-help">
                         {item.hasFaceId
