@@ -84,7 +84,11 @@ public class TicketsController : ControllerBase
 
         if (ticket.Event == null && ticket.EventId > 0)
         {
-            ticket.Event = await _db.Events.FirstOrDefaultAsync(e => e.Id == ticket.EventId, ct);
+            var ev = await _db.Events.FirstOrDefaultAsync(e => e.Id == ticket.EventId, ct);
+            if (ev != null)
+            {
+                ticket.Event = ev;
+            }
         }
 
         // 2. Xác thực quyền sở hữu vé (Vé phải thuộc đơn hàng của User đang đăng nhập)
@@ -98,12 +102,34 @@ public class TicketsController : ControllerBase
             return BadRequest(ApiResponse<object>.Fail($"Vé này đã được sử dụng để check-in vào cổng sự kiện lúc {checkInTime}. Không thể thay đổi ảnh Face ID sau khi đã vào cổng."));
         }
 
-        // 4. Kiểm tra trạng thái vé và sự kiện
-        if (ticket.Status == TicketDetailStatus.Cancelled)
-            return BadRequest(ApiResponse<object>.Fail("Vé này đã bị hủy, không thể bổ sung hoặc đổi ảnh Face ID."));
+        // 4. Kiểm tra trạng thái vé, trạng thái sự kiện và mốc mở cổng Kiosk
+        if (ticket.Status is TicketDetailStatus.Cancelled or TicketDetailStatus.Expired)
+            return BadRequest(ApiResponse<object>.Fail("Vé này đã bị hủy hoặc hết hạn, không thể bổ sung hoặc đổi ảnh Face ID."));
+
+        if (ticket.Event != null && ticket.Event.Status == EventStatus.Cancelled)
+            return BadRequest(ApiResponse<object>.Fail("Sự kiện này đã bị hủy, không thể thay đổi dữ liệu Face ID."));
 
         if (ticket.Event != null && ticket.Event.EndTime < DateTime.UtcNow)
             return BadRequest(ApiResponse<object>.Fail("Sự kiện này đã kết thúc, không thể thay đổi dữ liệu Face ID."));
+
+        if (ticket.Event != null && (ticket.Event.OpenKioskTime ?? ticket.Event.StartTime) <= DateTime.UtcNow)
+            return BadRequest(ApiResponse<object>.Fail("Đã đến giờ mở cổng điểm danh Kiosk, không thể thay đổi dữ liệu Face ID."));
+
+        var orderItem = await _db.OrderItems.FirstOrDefaultAsync(oi => oi.TicketDetailId == ticket.Id, ct)
+            ?? await _db.OrderItems.FirstOrDefaultAsync(
+                oi => oi.OrderId == ticket.OrderId && oi.TicketId == ticket.TicketId && oi.TicketDetailId == null,
+                ct);
+
+        // Vé chưa gán tên người tham dự bắt buộc bổ sung đầy đủ họ tên, SĐT và email
+        var needsAttendee = orderItem != null && string.IsNullOrWhiteSpace(orderItem.AttendeeName);
+        if (needsAttendee)
+        {
+            var attName = request?.AttendeeName?.Trim() ?? "";
+            var attEmail = request?.AttendeeEmail?.Trim() ?? "";
+            var attPhone = request?.AttendeePhone?.Trim() ?? "";
+            if (attName.Length is < 2 or > 100 || attEmail.Length is 0 or > 255 || !attEmail.Contains('@') || attPhone.Length != 10 || !attPhone.All(char.IsDigit))
+                return BadRequest(ApiResponse<object>.Fail("Vui lòng nhập đầy đủ họ tên, số điện thoại (10 chữ số) và email người tham dự."));
+        }
 
         // 5. Kiểm tra tệp ảnh tải lên
         if (request?.Image == null || request.Image.Length == 0)
@@ -144,13 +170,29 @@ public class TicketsController : ControllerBase
                 aiResult.ErrorMessage ?? "Không phát hiện khuôn mặt hợp lệ hoặc ảnh không đạt chuẩn sinh trắc học. Vui lòng chụp ảnh chính diện, rõ nét và đủ ánh sáng."));
         }
 
-        // 8. Kiểm tra khuôn mặt không bị trùng lặp với vé khác trong cùng sự kiện
-        var otherFaces = await _db.TicketDetails
-            .Where(td => td.EventId == ticket.EventId && td.Id != ticket.Id && td.FaceVector != null && !td.IsDeleted)
+        // 8. Kiểm tra khuôn mặt không trùng với vé hợp lệ khác hoặc suất đang giữ chỗ trong cùng sự kiện
+        var now = DateTime.UtcNow;
+        var otherTicketFaces = await _db.TicketDetails
+            .Where(td => td.EventId == ticket.EventId
+                && td.Id != ticket.Id
+                && td.FaceVector != null
+                && !td.IsDeleted
+                && td.Status != TicketDetailStatus.Cancelled
+                && td.Status != TicketDetailStatus.Expired)
             .Select(td => td.FaceVector!)
             .ToListAsync(ct);
 
-        if (otherFaces.Any(v => CosineDistance(v, aiResult.Embedding.ToArray()) <= 0.35))
+        var otherOrderFaces = await _db.OrderItems
+            .Where(oi => oi.Order.EventId == ticket.EventId
+                && oi.TicketDetailId != ticket.Id
+                && oi.Status == "reserved"
+                && oi.FaceVector != null
+                && oi.Order.ExpiresAt > now
+                && (oi.Order.PaidAt != null || oi.Order.PaymentExpiresAt == null || oi.Order.PaymentExpiresAt > now))
+            .Select(oi => oi.FaceVector!)
+            .ToListAsync(ct);
+
+        if (otherTicketFaces.Concat(otherOrderFaces).Any(v => CosineDistance(v, aiResult.Embedding.ToArray()) <= 0.35))
         {
             return Conflict(ApiResponse<object>.Fail("Khuôn mặt này đã được đăng ký cho một vé khác trong cùng sự kiện. Mỗi người tham dự chỉ được gán duy nhất 1 vé."));
         }
@@ -179,11 +221,24 @@ public class TicketsController : ControllerBase
             ticket.AttendeeFaceData = $"data:image/jpeg;base64,{Convert.ToBase64String(imageBytes)}";
         }
 
-        // Đồng bộ ngược lại order_items tương ứng nếu có
-        var orderItem = await _db.OrderItems.FirstOrDefaultAsync(oi => oi.TicketDetailId == ticket.Id || (oi.OrderId == ticket.OrderId && oi.TicketId == ticket.TicketId), ct);
+        // Đồng bộ chính xác OrderItem tương ứng và thu hồi Claim Link cũ (nếu có)
         if (orderItem != null)
         {
+            if (needsAttendee)
+            {
+                var attName = request!.AttendeeName!.Trim();
+                var attEmail = request.AttendeeEmail!.Trim();
+                var attPhone = request.AttendeePhone!.Trim();
+                ticket.AttendeeName = attName;
+                ticket.AttendeeEmail = attEmail;
+                ticket.AttendeePhone = attPhone;
+                orderItem.AttendeeName = attName;
+                orderItem.AttendeeEmail = attEmail;
+                orderItem.AttendeePhone = attPhone;
+            }
             orderItem.FaceVector = ticket.FaceVector;
+            orderItem.ClaimTokenHash = null;
+            orderItem.FaceConsentAt = DateTime.UtcNow;
             if (!string.IsNullOrEmpty(dropboxUrl))
             {
                 orderItem.FaceImageContentType = $"image/jpeg|{dropboxUrl}";
@@ -198,6 +253,7 @@ public class TicketsController : ControllerBase
             ticketCode = ticket.TicketCode,
             hasFaceId = true,
             avatarUrl = ticket.AttendeeFaceData,
+            attendeeName = orderItem?.AttendeeName ?? ticket.AttendeeName,
             faceIdReady = true
         }, "Cập nhật Face ID cho vé thành công! Dữ liệu đã sẵn sàng cho làn nhận diện Kiosk."));
     }
@@ -232,4 +288,7 @@ public class UpdateTicketFaceRequestDto
 {
     public IFormFile Image { get; set; } = null!;
     public bool Consent { get; set; } = true;
+    public string? AttendeeName { get; set; }
+    public string? AttendeeEmail { get; set; }
+    public string? AttendeePhone { get; set; }
 }

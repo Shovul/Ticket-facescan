@@ -341,6 +341,7 @@ export default function MyTicketsPage() {
                 ...pass.ticket,
                 hasFaceId: updated.hasFaceId,
                 attendeeFaceUrl: updated.avatarUrl || pass.ticket.attendeeFaceUrl,
+                attendeeName: updated.attendeeName || pass.ticket.attendeeName,
               },
             });
           }

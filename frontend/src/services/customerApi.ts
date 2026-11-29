@@ -110,11 +110,21 @@ export const customerApi = {
   pass: (code: string, id: number) => request<DigitalPass>(`/bookings/${encodeURIComponent(code)}/items/${id}/pass`, {}, true),
   cancelPart: (code: string, part: "free" | "paid") => request<Booking>(`/bookings/${encodeURIComponent(code)}/cancel/${part}`, { method: "POST" }, true),
   claimLink: (code: string, id: number) => request<ClaimLink>(`/bookings/${encodeURIComponent(code)}/items/${id}/claim-link`, { method: "POST" }, true),
-  updateTicketFace: (ticketIdOrItemId: number, image: File | Blob, consent: boolean = true) => {
+  updateTicketFace: (
+    ticketIdOrItemId: number,
+    image: File | Blob,
+    consent: boolean = true,
+    attendee?: { name: string; email: string; phone: string }
+  ) => {
     const body = new FormData();
     const fileName = image instanceof File ? image.name : "portrait.jpg";
     body.append("Image", image, fileName);
     body.append("Consent", String(consent));
+    if (attendee) {
+      body.append("AttendeeName", attendee.name);
+      body.append("AttendeeEmail", attendee.email);
+      body.append("AttendeePhone", attendee.phone);
+    }
     return request<{ success: boolean; data?: any; message?: string }>(`/tickets/${ticketIdOrItemId}/face`, {
       method: "PUT",
       body

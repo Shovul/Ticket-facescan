@@ -9,7 +9,7 @@ import { useNotification } from "../shared/NotificationProvider";
 interface TicketFaceModalProps {
   ticket: CustomerTicket;
   onClose: () => void;
-  onSuccess: (updated: { ticketCode: string; hasFaceId: boolean; avatarUrl?: string }) => void;
+  onSuccess: (updated: { ticketCode: string; hasFaceId: boolean; avatarUrl?: string; attendeeName?: string }) => void;
 }
 
 export default function TicketFaceModal({ ticket, onClose, onSuccess }: TicketFaceModalProps) {
@@ -23,12 +23,21 @@ export default function TicketFaceModal({ ticket, onClose, onSuccess }: TicketFa
   const [consent, setConsent] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [attendeeName, setAttendeeName] = useState(ticket.attendeeName || "");
+  const [attendeePhone, setAttendeePhone] = useState("");
+  const [attendeeEmail, setAttendeeEmail] = useState("");
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const isUpdate = ticket.hasFaceId;
+  const needsAttendee = !ticket.attendeeName?.trim();
+  const hasValidAttendee =
+    !needsAttendee ||
+    (attendeeName.trim().length >= 2 &&
+      attendeeEmail.trim().includes("@") &&
+      /^\d{10}$/.test(attendeePhone.trim()));
 
   useEffect(() => {
     // Tự động bật camera nếu chọn tab camera
@@ -159,14 +168,27 @@ export default function TicketFaceModal({ ticket, onClose, onSuccess }: TicketFa
       return;
     }
 
+    if (needsAttendee && !hasValidAttendee) {
+      setErrorMessage("Vui lòng nhập đầy đủ họ tên, số điện thoại (10 chữ số) và email người tham dự.");
+      return;
+    }
+
     setIsSubmitting(true);
     setErrorMessage(null);
 
     try {
       const targetId = ticket.ticketId || ticket.itemId;
-      const res = await customerApi.updateTicketFace(targetId, payload, consent);
-      
+      const attendeePayload = needsAttendee
+        ? {
+            name: attendeeName.trim(),
+            email: attendeeEmail.trim(),
+            phone: attendeePhone.trim(),
+          }
+        : undefined;
+      const res = await customerApi.updateTicketFace(targetId, payload, consent, attendeePayload);
+
       const newAvatarUrl = (res as any)?.data?.avatarUrl || previewUrl;
+      const savedAttendeeName = (res as any)?.data?.attendeeName || attendeePayload?.name;
       notify(
         isUpdate
           ? "Đã cập nhật khuôn mặt Face ID mới cho thẻ vé thành công!"
@@ -177,6 +199,7 @@ export default function TicketFaceModal({ ticket, onClose, onSuccess }: TicketFa
         ticketCode: ticket.ticketCode,
         hasFaceId: true,
         avatarUrl: newAvatarUrl || undefined,
+        attendeeName: savedAttendeeName || undefined,
       });
       onClose();
     } catch (err: any) {
@@ -232,6 +255,48 @@ export default function TicketFaceModal({ ticket, onClose, onSuccess }: TicketFa
             <strong>{ticket.attendeeName || "Chưa đặt tên"}</strong>
           </div>
         </div>
+
+        {/* Yêu cầu nhập thông tin người tham dự nếu vé chưa gán tên */}
+        {needsAttendee && (
+          <div className="attendee-input-grid" style={{ marginBottom: "12px" }}>
+            <label className="field-label">
+              Họ và tên <span className="req">*</span>
+              <input
+                className="att-control"
+                value={attendeeName}
+                onChange={(e) => setAttendeeName(e.target.value)}
+                disabled={isSubmitting}
+                minLength={2}
+                maxLength={100}
+                placeholder="Họ và tên người tham dự"
+              />
+            </label>
+            <label className="field-label">
+              Số điện thoại <span className="req">*</span>
+              <input
+                className="att-control"
+                type="tel"
+                value={attendeePhone}
+                onChange={(e) => setAttendeePhone(e.target.value)}
+                disabled={isSubmitting}
+                maxLength={10}
+                placeholder="10 chữ số (VD: 0912345678)"
+              />
+            </label>
+            <label className="field-label full-width">
+              Email nhận vé <span className="req">*</span>
+              <input
+                className="att-control"
+                type="email"
+                value={attendeeEmail}
+                onChange={(e) => setAttendeeEmail(e.target.value)}
+                disabled={isSubmitting}
+                maxLength={255}
+                placeholder="email@example.com"
+              />
+            </label>
+          </div>
+        )}
 
         {errorMessage && (
           <div className="face-modal-error-alert" role="alert">
@@ -394,7 +459,7 @@ export default function TicketFaceModal({ ticket, onClose, onSuccess }: TicketFa
           <button
             type="button"
             className={`btn-face-submit ${isUpdate ? "btn-update" : "btn-supplement"}`}
-            disabled={isSubmitting || (!capturedBlob && !selectedFile)}
+            disabled={isSubmitting || (!capturedBlob && !selectedFile) || !hasValidAttendee}
             onClick={handleSubmit}
           >
             {isSubmitting ? (
