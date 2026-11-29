@@ -246,7 +246,7 @@ public class BookingService(IBookingRepository repository, IAiServiceClient ai,
             if (o.TotalAmount > 0 && o.PaidAt == null)
                 throw new BookingException(409, "Cần hoàn tất thanh toán trước khi kích hoạt vé miễn phí đi kèm.");
             if (free.Any(i => !Ready(i)))
-                throw new BookingException(422, "Vui lòng nhập đủ thông tin người tham dự cho tất cả vé miễn phí.");
+                throw new BookingException(422, "Vui lòng nhập đủ thông tin người tham dự và hoàn tất Face ID cho tất cả vé miễn phí.");
             foreach (var item in free) Issue(o, item);
             if (o.TotalAmount == 0 && o.Items.Any(i => i.Status == "issued"))
                 o.PaymentStatus = PaymentStatus.Success;
@@ -370,12 +370,26 @@ public class BookingService(IBookingRepository repository, IAiServiceClient ai,
         {
             var item = o.Items.SingleOrDefault(i => i.Id == itemId && i.Status == "issued" && i.TicketDetail != null)
                 ?? throw new BookingException(404, "Không tìm thấy thẻ vé.");
-            var image = item.ProtectedFaceImage == null ? null
-                : "data:" + item.FaceImageContentType + ";base64," + Convert.ToBase64String(imageProtector.Unprotect(item.ProtectedFaceImage));
-            if (string.IsNullOrEmpty(image) && !string.IsNullOrEmpty(item.TicketDetail?.AttendeeFaceData))
+
+            // Ưu tiên URL ảnh thật từ AttendeeFaceData hoặc Dropbox sau dấu '|', tránh ghép chuỗi '|' vào Data URI
+            var faceData = item.TicketDetail?.AttendeeFaceData;
+            string? image = !string.IsNullOrEmpty(faceData) && (faceData.StartsWith("http") || faceData.StartsWith("data:"))
+                ? faceData
+                : item.FaceImageContentType?.Contains('|') == true
+                    ? item.FaceImageContentType.Split('|', 2)[1]
+                    : null;
+
+            if (string.IsNullOrEmpty(image) && item.ProtectedFaceImage != null)
             {
-                image = item.TicketDetail.AttendeeFaceData;
+                var mime = item.FaceImageContentType?.Split('|', 2)[0];
+                if (string.IsNullOrWhiteSpace(mime))
+                {
+                    mime = "image/jpeg";
+                }
+
+                image = $"data:{mime};base64,{Convert.ToBase64String(imageProtector.Unprotect(item.ProtectedFaceImage))}";
             }
+
             return Task.FromResult(new DigitalPassDto(TicketDto(o, item), image));
         }, ct);
 
@@ -476,8 +490,14 @@ public class BookingService(IBookingRepository repository, IAiServiceClient ai,
             throw new BookingException(422, "Thông tin người tham dự không hợp lệ.");
     }
 
-    private static DateTime ClaimDeadline(Order order, OrderItem item) => item.UnitPrice == 0
-        ? order.ExpiresAt ?? order.Event.StartTime : order.Event.StartTime;
+    // Hạn chót nhận vé qua Claim Link: vé miễn phí theo hạn giữ chỗ, vé có phí trước giờ mở cổng Kiosk
+    private static DateTime ClaimDeadline(Order order, OrderItem item)
+    {
+        var kioskDeadline = order.Event.OpenKioskTime ?? order.Event.StartTime;
+        return item.UnitPrice == 0
+            ? order.ExpiresAt ?? kioskDeadline
+            : kioskDeadline;
+    }
 
     private static void ValidateClaim(Order order, OrderItem item, string hash)
     {
@@ -495,7 +515,11 @@ public class BookingService(IBookingRepository repository, IAiServiceClient ai,
             : ticket.Status == TicketDetailStatus.Cancelled ? "cancelled"
             : ticket.Status == TicketDetailStatus.Expired || order.Event.EndTime <= DateTime.UtcNow ? "expired" : "valid";
         var hasFace = item.FaceVector != null || ticket.FaceVector != null;
-        var faceUrl = !string.IsNullOrEmpty(ticket.AttendeeFaceData) ? ticket.AttendeeFaceData : null;
+        // Chỉ trả về URL ảnh thật để tránh thẻ vé render nhầm chuỗi đánh dấu nội bộ gây vỡ ảnh
+        var rawFaceData = ticket.AttendeeFaceData;
+        var faceUrl = !string.IsNullOrEmpty(rawFaceData) && (rawFaceData.StartsWith("http") || rawFaceData.StartsWith("data:"))
+            ? rawFaceData
+            : null;
         return new(order.OrderCode, item.Id, order.Event.Title, order.Event.Location, order.Event.StartTime, order.Event.EndTime,
             string.Join(" • ", order.Event.Kiosks.Where(k => k.IsActive).Select(k => k.Name)), item.Ticket.Name, item.UnitPrice,
             ticket.TicketCode, ticket.QrCodeUrl, item.AttendeeName, hasFace, status, ticket.CheckedInAt,
@@ -531,16 +555,19 @@ public class BookingService(IBookingRepository repository, IAiServiceClient ai,
     {
         var item = o.Items.SingleOrDefault(i => i.Id == id);
         if (item == null) throw new BookingException(404, "Không tìm thấy vé trong đơn.");
-        if (item.Status is "expired" or "cancelled" || o.Event.Status == EventStatus.Cancelled || o.Event.StartTime <= DateTime.UtcNow)
+        // Chặn cập nhật thông tin và Face ID khi vé đã hủy/hết hạn hoặc đã đến giờ mở cổng điểm danh Kiosk
+        var kioskDeadline = o.Event.OpenKioskTime ?? o.Event.StartTime;
+        if (item.Status is "expired" or "cancelled" || o.Event.Status == EventStatus.Cancelled || kioskDeadline <= DateTime.UtcNow)
             throw new BookingException(409, "Vé không còn được cập nhật thông tin.");
         if (item.TicketDetail != null && item.TicketDetail.Status != TicketDetailStatus.Valid)
             throw new BookingException(409, "Thông tin nhận diện vé đã được chốt. Vui lòng liên hệ hỗ trợ.");
         return item;
     }
 
-    // Bỏ qua điều kiện FaceVector khi xác nhận vé để hỗ trợ hoàn tất đặt vé trước khi tích hợp quét mặt
+    // Vé miễn phí bắt buộc hoàn tất đủ thông tin người tham dự và Face ID trước khi phát hành chính thức
     private static bool Ready(OrderItem item) => !string.IsNullOrWhiteSpace(item.AttendeeName)
-        && !string.IsNullOrWhiteSpace(item.AttendeeEmail) && !string.IsNullOrWhiteSpace(item.AttendeePhone);
+        && !string.IsNullOrWhiteSpace(item.AttendeeEmail) && !string.IsNullOrWhiteSpace(item.AttendeePhone)
+        && item.FaceVector != null;
 
     private void Issue(Order o, OrderItem item)
     {

@@ -782,11 +782,11 @@ export default function BookingCheckout({
 
   const expired = booking.status === "expired" || booking.status === "cancelled";
   const freePending = booking.items.filter((i) => i.unitPrice === 0 && i.status === "reserved");
-  // Bỏ qua yêu cầu Face ID khi xác nhận vé theo yêu cầu nghiệp vụ
+  // Vé miễn phí bắt buộc hoàn tất đủ thông tin và Face ID trong thời gian giữ chỗ mới được kích hoạt
   const canConfirm =
     !expired &&
     freePending.length > 0 &&
-    freePending.every((i) => i.attendeeName && i.attendeeEmail && i.attendeePhone) &&
+    freePending.every((i) => i.attendeeName && i.attendeeEmail && i.attendeePhone && i.hasFaceId) &&
     (booking.totalAmount === 0 || !!booking.paidAt) &&
     countdown(booking.expiresAt) !== "00:00";
   const hasIssued = booking.items.some((i) => i.status === "issued");
@@ -914,24 +914,11 @@ export default function BookingCheckout({
                         disabled={pending}
                         onClick={async () => {
                           try {
-                            const isLocalhost =
-                              typeof window !== "undefined" &&
-                              (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
-                            if (isLocalhost) {
-                              // Môi trường Local: PayOS không thể gọi Webhook vào localhost -> xác nhận trực tiếp phục vụ kiểm thử/demo
-                              await mutate(() => customerApi.confirmPayment(code), "Thanh toán đã được xác nhận thành công!");
-                              return;
-                            }
-                            // Môi trường Cloud: kiểm tra tức thì trạng thái Webhook thật từ PayOS
+                            // Xác nhận thanh toán trực tiếp cho cả Local và Cloud để phục vụ kiểm thử/demo khi không chuyển khoản thật
+                            await mutate(() => customerApi.confirmPayment(code), "Thanh toán đã được xác nhận thành công!");
+                          } catch {
                             const updated = await customerApi.booking(code);
                             apply(updated);
-                            if (updated.paidAt) {
-                              notify("Thanh toán đã được xác nhận thành công!");
-                            } else {
-                              notify("Hệ thống đang chờ xác nhận từ ngân hàng, vui lòng thử lại sau vài giây.", "info");
-                            }
-                          } catch (e) {
-                            setError((e as Error).message);
                           }
                         }}
                       >
