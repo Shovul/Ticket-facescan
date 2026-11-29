@@ -41,7 +41,7 @@ export const LoginVisualBanner: React.FC = () => {
                 clipRule="evenodd"
               />
             </svg>
-            <span>Hỗ trợ lưu trữ vé trên Apple Wallet và Google Wallet</span>
+            <span>Chia sẻ vé nhóm qua Claim Link và nhận vé điện tử tự động qua Email</span>
           </li>
         </ul>
 
