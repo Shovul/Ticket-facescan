@@ -1,7 +1,7 @@
 export interface PublicTicket { id: number; name: string; price: number; remainingQuantity: number; }
 export interface CustomerSummary { id: number; fullName: string; avatarUrl?: string; ticketCount: number; }
 export interface PublicEvent {
-  id: number; title: string; description?: string; coverImage?: string; location: string;
+  id: number; title: string; description?: string; eventSpeakers?: string; coverImage?: string; location: string;
   startTime: string; endTime: string; remainingQuantity: number; tickets: PublicTicket[];
   organizerName?: string; organizerAvatarUrl?: string;
   categories?: string[];

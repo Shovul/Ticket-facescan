@@ -23,6 +23,7 @@ public class PublicEventRepository(AppDbContext context) : IPublicEventRepositor
         Id = e.Id,
         Title = e.Title,
         Description = e.Description,
+        EventSpeakers = e.EventSpeakers,
         CoverImage = e.CoverImage,
         Location = e.Location,
         OrganizerName = context.Users.Where(u => u.Id == e.OrganizerId).Select(u => u.FullName).FirstOrDefault(),

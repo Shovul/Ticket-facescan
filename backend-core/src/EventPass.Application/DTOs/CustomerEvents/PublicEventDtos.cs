@@ -35,6 +35,7 @@ public class PublicEventDto
     public int Id { get; init; }
     public string Title { get; init; } = string.Empty;
     public string? Description { get; init; }
+    public string? EventSpeakers { get; init; }
     public string? CoverImage { get; init; }
     public string Location { get; init; } = string.Empty;
     public string? OrganizerName { get; init; }

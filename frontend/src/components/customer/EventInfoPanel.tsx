@@ -1,4 +1,4 @@
-import { Clock3, MapPin, Users, DollarSign, FileText, Ticket } from "lucide-react";
+import { Clock3, MapPin, Users, DollarSign, FileText, Ticket, Mic } from "lucide-react";
 import { PublicEvent } from "../../types/customer";
 import { eventSchedule, money } from "../../services/customerApi";
 
@@ -9,6 +9,7 @@ export default function EventInfoPanel({ event }: { event: PublicEvent }) {
   const mixed = hasFree && hasPaid;
   const prices = event.tickets.map(t => t.price);
   const price = !prices.length ? "Chưa có hạng vé" : !hasPaid ? "MIỄN PHÍ 100%" : `Từ ${money(Math.min(...prices))}`;
+  const speakers = event.eventSpeakers?.trim();
   return <div className="event-info-panel">
     <section className="event-main-card">
       {event.coverImage ? <img className="event-cover-hero" src={event.coverImage} alt={event.title} onError={e => { e.currentTarget.style.display = "none"; }} /> : <div className="event-cover-hero cover-fallback"><Ticket size={64} /></div>}
@@ -23,6 +24,12 @@ export default function EventInfoPanel({ event }: { event: PublicEvent }) {
       </div>
     </section>
     {event.description && <section className="event-description-card"><h2 className="section-heading-row"><FileText className="icon teal" />Thông tin sự kiện</h2><p className="event-desc-text preserve-lines">{event.description}</p></section>}
+    {speakers && (
+      <section className="event-description-card">
+        <h2 className="section-heading-row"><Mic className="icon teal" />Diễn giả &amp; Khách mời</h2>
+        <p className="event-desc-text preserve-lines">{speakers}</p>
+      </section>
+    )}
     {mixed ? <section className="policy-box"><h2>Chính sách điều phối thời gian giữ chỗ:</h2><ul>
       <li><strong>Nếu chỉ mua vé miễn phí (0đ):</strong> Giữ chỗ <strong>5 phút</strong> để hoàn tất thông tin và nạp Face ID.</li>
       <li><strong>Nếu mua kết hợp vé miễn phí và có phí:</strong> Thanh toán trong <strong>10 phút</strong>; tổng <strong>15 phút</strong> từ khi giữ chỗ để hoàn tất Face ID vé miễn phí. Vé có phí đã phát hành được bảo lưu.</li>
