@@ -15,4 +15,7 @@ public class KioskCheckinResponse
     public double? SimilarityPercent { get; set; }
     public DateTime? CheckedInAt { get; set; }
     public double TotalLatencyMs { get; set; }
+    public double? AiLatencyMs { get; set; }
+    public double? DbLatencyMs { get; set; }
+    public double? BackendLatencyMs { get; set; }
 }

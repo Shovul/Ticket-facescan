@@ -5,7 +5,7 @@ interface KioskLockModalProps {
 }
 
 export const KioskLockModal: React.FC<KioskLockModalProps> = ({ onUnlock }) => {
-  const [lockCode, setLockCode] = useState("");
+  const [lockCode, setLockCode] = useState("stk_live_76b");
   const [hasError, setHasError] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 

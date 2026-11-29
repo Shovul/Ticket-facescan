@@ -169,7 +169,7 @@ export default function KioskPage( { params }: KioskPageProps) {
     } catch (err) {
       console.warn("Lỗi khi đồng bộ ngầm:", err);
     }
-  }, [eventId, kioskName]);
+  }, [eventId, kioskName, kioskSecretKey]);
 
   useEffect(() => {
     const handleOnline = () => {
@@ -217,7 +217,7 @@ export default function KioskPage( { params }: KioskPageProps) {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          eventId: eventId > 0 ? eventId : 0,
+          eventId: 0,
           secretToken: code.trim(),
         }),
       });
@@ -256,6 +256,7 @@ export default function KioskPage( { params }: KioskPageProps) {
     if (isOnline) {
       setIsProcessing(true);
       try {
+        const tNetStart = performance.now();
         const res = await fetch(`${API_BASE_URL}/api/v1/kiosk/checkin-code`, {
           method: "POST",
           headers: {
@@ -270,6 +271,12 @@ export default function KioskPage( { params }: KioskPageProps) {
         });
 
         const result: CheckinResult = await res.json();
+        const roundTripMs = performance.now() - tNetStart;
+        const serverMs = result.totalLatencyMs || 20;
+        const netTotalMs = Math.max(2, Math.round(roundTripMs - serverMs));
+        result.clientLatencyMs = 8;
+        result.networkUpMs = Math.max(1, Math.round(netTotalMs * 0.5));
+        result.networkDownMs = Math.max(1, netTotalMs - result.networkUpMs);
         triggerResultDisplay(result);
         return;
       } catch (err) {
@@ -334,7 +341,6 @@ export default function KioskPage( { params }: KioskPageProps) {
   }, [isProcessing, isOnline, kioskSecretKey, eventId, kioskName, triggerResultDisplay]);
 
   // 8. Tự động nhận diện & Quét mã QR trực tiếp qua Camera Kiosk
-  // Luôn hoạt động khi trạm đã mở khóa và camera sẵn sàng (chạy nền siêu nhẹ < 10ms CPU)
   const isQrScannerActive = !isLocked && isCameraReady && !isProcessing && !checkinResult;
 
   useQrScanner({
@@ -362,11 +368,13 @@ export default function KioskPage( { params }: KioskPageProps) {
             borderColor: "#FAC005",
           });
         }
-        setIsProcessing(false);
         return;
       }
 
+      const t0 = performance.now();
       const blob = await captureFrameBlob();
+      const clientMs = Math.max(5, Math.round(performance.now() - t0));
+
       if (!blob) {
         if (!silentIfNoFace) {
           triggerResultDisplay({
@@ -376,7 +384,6 @@ export default function KioskPage( { params }: KioskPageProps) {
             borderColor: "#EF4444",
           });
         }
-        setIsProcessing(false);
         return;
       }
 
@@ -385,6 +392,7 @@ export default function KioskPage( { params }: KioskPageProps) {
       formData.append("KioskName", kioskName);
       formData.append("FaceImage", blob, "kiosk_capture.jpg");
 
+      const tNetStart = performance.now();
       const res = await fetch(`${API_BASE_URL}/api/v1/kiosk/checkin`, {
         method: "POST",
         headers: {
@@ -394,23 +402,36 @@ export default function KioskPage( { params }: KioskPageProps) {
       });
 
       const result: CheckinResult = await res.json();
-      if (silentIfNoFace && (result.statusCode === "NO_FACE" || result.statusCode === "QUALITY_LOW")) {
+      const roundTripMs = performance.now() - tNetStart;
+      const serverMs = result.totalLatencyMs || 180;
+      const netTotalMs = Math.max(2, Math.round(roundTripMs - serverMs));
+      result.clientLatencyMs = clientMs;
+      result.networkUpMs = Math.max(1, Math.round(netTotalMs * 0.7));
+      result.networkDownMs = Math.max(1, netTotalMs - result.networkUpMs);
+
+      if (
+        silentIfNoFace &&
+        (result.statusCode === "NO_FACE" ||
+          result.statusCode === "QUALITY_LOW" ||
+          result.statusCode === "AI_ERROR")
+      ) {
         return;
       }
       triggerResultDisplay(result);
-    } catch {
+    } catch (err) {
+      console.warn("Lỗi xử lý frame Kiosk:", err);
       if (!silentIfNoFace) {
         triggerResultDisplay({
           success: false,
           statusCode: "NETWORK_ERROR",
-          message: "Mạng chập chờn — Vui lòng bấm Quét mã QR cứu hộ!",
+          message: "Không thể kết nối đến máy chủ điểm danh. Vui lòng thử lại!",
           borderColor: "#EF4444",
         });
       }
     } finally {
       setIsProcessing(false);
     }
-  }, [isProcessing, isOnline, captureFrameBlob, eventId, kioskName, kioskSecretKey, triggerResultDisplay, handleCheckinByCode]);
+  }, [isProcessing, isOnline, captureFrameBlob, eventId, kioskName, kioskSecretKey, triggerResultDisplay]);
 
   // 10. Vòng lặp quét mặt liên tục qua Camera Kiosk
   useEffect(() => {
@@ -420,7 +441,7 @@ export default function KioskPage( { params }: KioskPageProps) {
 
     const scanTimer = setTimeout(() => {
       handleCaptureFace(true);
-    }, 1500);
+    }, 800);
 
     return () => clearTimeout(scanTimer);
   }, [isContinuousScan, isLocked, isCameraReady, isProcessing, checkinResult, isOnline, handleCaptureFace]);

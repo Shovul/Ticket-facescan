@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -92,6 +92,7 @@ public class BookingPaymentDetails(IConfiguration configuration, ILogger<Booking
         };
         requestMessage.Headers.Add("x-client-id", PayOsClientId);
         requestMessage.Headers.Add("x-api-key", PayOsApiKey);
+        requestMessage.Headers.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
 
         string body;
         try

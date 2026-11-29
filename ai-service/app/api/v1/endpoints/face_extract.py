@@ -97,7 +97,7 @@ async def extract_face_from_file(
     t_total = (time.time() - t_start) * 1000
 
     logger.info(
-        f"⚡ [AI-PROFILE] Mode={result.get('mode')} | Read={t_read:.1f}ms | Decode&Resize={t_decode:.1f}ms | Extract={t_extract:.1f}ms | Total={t_total:.1f}ms"
+        f"⚡ [AI-PROFILE] Mode={result.get('mode')} | Img={cv2_image.shape[1]}x{cv2_image.shape[0]} ({len(image_bytes)/1024:.0f}KB) | Read={t_read:.1f}ms | Decode&Resize={t_decode:.1f}ms | Extract={t_extract:.1f}ms | Total={t_total:.1f}ms"
     )
 
     if not result["success"]:

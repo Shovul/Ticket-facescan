@@ -150,7 +150,10 @@ public class KioskService : IKioskService
                 Message = "Không tìm thấy vé hợp lệ tương ứng với khuôn mặt của bạn.",
                 BorderColor = "#EF4444",
                 MatchDistance = nearestMatch?.Distance,
-                TotalLatencyMs = totalStopwatch.Elapsed.TotalMilliseconds
+                TotalLatencyMs = totalStopwatch.Elapsed.TotalMilliseconds,
+                AiLatencyMs = swAi.Elapsed.TotalMilliseconds,
+                DbLatencyMs = swDb.Elapsed.TotalMilliseconds,
+                BackendLatencyMs = Math.Max(1.0, totalStopwatch.Elapsed.TotalMilliseconds - swAi.Elapsed.TotalMilliseconds - swDb.Elapsed.TotalMilliseconds)
             };
 
             await _notificationService.NotifyCheckinAsync(eventId, notFoundResponse);
@@ -195,7 +198,10 @@ public class KioskService : IKioskService
                 MatchDistance = distance,
                 SimilarityPercent = similarityPercent,
                 CheckedInAt = ticket.CheckedInAt,
-                TotalLatencyMs = totalStopwatch.Elapsed.TotalMilliseconds
+                TotalLatencyMs = totalStopwatch.Elapsed.TotalMilliseconds,
+                AiLatencyMs = swAi.Elapsed.TotalMilliseconds,
+                DbLatencyMs = swDb.Elapsed.TotalMilliseconds,
+                BackendLatencyMs = Math.Max(1.0, totalStopwatch.Elapsed.TotalMilliseconds - swAi.Elapsed.TotalMilliseconds - swDb.Elapsed.TotalMilliseconds)
             };
 
             await _notificationService.NotifyCheckinAsync(eventId, duplicateResponse);

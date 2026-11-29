@@ -25,6 +25,13 @@ export interface CheckinResult {
   similarityPercent?: number;
   checkedInAt?: string;
   totalLatencyMs?: number;
+  aiLatencyMs?: number;
+  dbLatencyMs?: number;
+  backendLatencyMs?: number;
+  clientLatencyMs?: number;
+  networkUpMs?: number;
+  networkDownMs?: number;
+  endToEndLatencyMs?: number;
 }
 
 export interface OfflineTicket {
