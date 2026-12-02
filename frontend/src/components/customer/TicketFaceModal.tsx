@@ -82,16 +82,37 @@ export default function TicketFaceModal({ ticket, onClose, onSuccess }: TicketFa
   function capturePhoto() {
     if (!videoRef.current) return;
     const video = videoRef.current;
+    const vw = video.videoWidth || 640;
+    const vh = video.videoHeight || 480;
+    const cw = video.clientWidth || vw;
+    const ch = video.clientHeight || vh;
+
+    // Tính đúng vùng hiển thị của video (object-fit: cover) để ảnh chụp không bị lệch zoom
+    const videoAspect = vw / vh;
+    const boxAspect = cw / ch;
+    let sx = 0;
+    let sy = 0;
+    let sw = vw;
+    let sh = vh;
+
+    if (videoAspect > boxAspect) {
+      sw = vh * boxAspect;
+      sx = (vw - sw) / 2;
+    } else if (videoAspect < boxAspect) {
+      sh = vw / boxAspect;
+      sy = (vh - sh) / 2;
+    }
+
     const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth || 640;
-    canvas.height = video.videoHeight || 480;
+    canvas.width = Math.round(sw);
+    canvas.height = Math.round(sh);
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
     // Lật ảnh ngang để chụp tự nhiên như soi gương
     ctx.translate(canvas.width, 0);
     ctx.scale(-1, 1);
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
 
     canvas.toBlob(
       (blob) => {
@@ -338,12 +359,14 @@ export default function TicketFaceModal({ ticket, onClose, onSuccess }: TicketFa
               {!capturedBlob ? (
                 <div className="camera-live-container">
                   {isCameraActive ? (
-                    <div className="camera-viewport">
-                      <video ref={videoRef} playsInline muted autoPlay className="camera-video-elem" />
-                      <div className="face-oval-guide">
-                        <div className="face-oval-inner"></div>
+                    <>
+                      <div className="camera-viewport">
+                        <video ref={videoRef} playsInline muted autoPlay className="camera-video-elem" />
+                        <div className="face-oval-guide">
+                          <div className="face-oval-inner"></div>
+                        </div>
                       </div>
-                      <div className="camera-capture-floating">
+                      <div className="camera-capture-bar">
                         <button
                           type="button"
                           className="btn-capture-shot"
@@ -352,7 +375,7 @@ export default function TicketFaceModal({ ticket, onClose, onSuccess }: TicketFa
                           <Camera size={18} /> Chụp ảnh
                         </button>
                       </div>
-                    </div>
+                    </>
                   ) : (
                     <div className="camera-error-fallback">
                       <AlertCircle size={32} color="#ea580c" />

@@ -18,8 +18,10 @@ export default function ClaimPage() {
 
   // Chế độ chụp ảnh / nạp Face ID
   const [activeTab, setActiveTab] = useState<"camera" | "upload">("camera");
-  const [isCameraActive, setIsCameraActive] = useState(false);
+  const [isCameraLoading, setIsCameraLoading] = useState(false);
+  const [isCameraReady, setIsCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [capturedBlob, setCapturedBlob] = useState<Blob | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -50,7 +52,7 @@ export default function ClaimPage() {
   }, []);
 
   useEffect(() => {
-    if (claim && !done && activeTab === "camera" && !capturedBlob) {
+    if (claim && !done && activeTab === "camera" && !capturedBlob && !selectedFile) {
       void startCamera();
     } else {
       stopCamera();
@@ -58,11 +60,21 @@ export default function ClaimPage() {
     return () => {
       stopCamera();
     };
-  }, [claim, done, activeTab, capturedBlob]);
+  }, [claim, done, activeTab, capturedBlob, selectedFile]);
 
   async function startCamera() {
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setCameraError("Trình duyệt không hỗ trợ mở camera. Vui lòng chuyển sang tab 'Tải ảnh từ thiết bị'.");
+      setIsCameraLoading(false);
+      setIsCameraReady(false);
+      return;
+    }
+
+    stopCamera();
     setCameraError(null);
-    setIsCameraActive(true);
+    setIsCameraLoading(true);
+    setIsCameraReady(false);
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
@@ -72,11 +84,14 @@ export default function ClaimPage() {
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
+        setIsCameraReady(true);
       }
     } catch (err: any) {
       console.error("Camera error:", err);
-      setIsCameraActive(false);
+      setIsCameraReady(false);
       setCameraError("Không thể mở camera. Vui lòng cấp quyền truy cập camera hoặc chuyển sang tab 'Tải ảnh từ thiết bị'.");
+    } finally {
+      setIsCameraLoading(false);
     }
   }
 
@@ -85,22 +100,47 @@ export default function ClaimPage() {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     }
-    setIsCameraActive(false);
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setIsCameraLoading(false);
+    setIsCameraReady(false);
   }
 
   function capturePhoto() {
-    if (!videoRef.current) return;
+    if (!videoRef.current || !isCameraReady) return;
     const video = videoRef.current;
+    const vw = video.videoWidth || 640;
+    const vh = video.videoHeight || 480;
+    const cw = video.clientWidth || vw;
+    const ch = video.clientHeight || vh;
+
+    // Tính đúng vùng hiển thị thực tế của video (object-fit: cover) để ảnh chụp không bị lệch zoom so với khung ngắm
+    const videoAspect = vw / vh;
+    const boxAspect = cw / ch;
+    let sx = 0;
+    let sy = 0;
+    let sw = vw;
+    let sh = vh;
+
+    if (videoAspect > boxAspect) {
+      sw = vh * boxAspect;
+      sx = (vw - sw) / 2;
+    } else if (videoAspect < boxAspect) {
+      sh = vw / boxAspect;
+      sy = (vh - sh) / 2;
+    }
+
     const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth || 640;
-    canvas.height = video.videoHeight || 480;
+    canvas.width = Math.round(sw);
+    canvas.height = Math.round(sh);
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
     // Lật ngang video để chụp tự nhiên như soi gương
     ctx.translate(canvas.width, 0);
     ctx.scale(-1, 1);
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
 
     canvas.toBlob(
       (blob) => {
@@ -122,10 +162,7 @@ export default function ClaimPage() {
     );
   }
 
-  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
+  function validateAndSelectFile(file: File) {
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
       notify("Vui lòng chọn ảnh định dạng JPG, PNG hoặc WEBP.", "error");
       return;
@@ -136,6 +173,7 @@ export default function ClaimPage() {
       return;
     }
 
+    stopCamera();
     setSelectedFile(file);
     setCapturedBlob(null);
     if (previewUrl && previewUrl.startsWith("blob:")) {
@@ -143,6 +181,20 @@ export default function ClaimPage() {
     }
     const url = URL.createObjectURL(file);
     setPreviewUrl(url);
+  }
+
+  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    validateAndSelectFile(file);
+  }
+
+  function handleDrop(event: React.DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setIsDragging(false);
+    const file = event.dataTransfer.files?.[0];
+    if (!file) return;
+    validateAndSelectFile(file);
   }
 
   function resetCapture() {
@@ -378,57 +430,115 @@ export default function ClaimPage() {
                         {/* Vùng camera / xem trước */}
                         {!capturedBlob && !selectedFile ? (
                           activeTab === "camera" ? (
-                            <div className="claim-camera-viewport">
-                              {isCameraActive ? (
-                                <>
-                                  <video ref={videoRef} playsInline muted autoPlay className="claim-camera-video" />
-                                  {/* Khung ngắm tròn */}
-                                  <div className="claim-circle-guide">
-                                    <div className="claim-circle-inner">
-                                      <div className="claim-crosshair"></div>
-                                    </div>
+                            <div className="claim-camera-card">
+                              <div className="claim-camera-topbar">
+                                <span className="claim-camera-status">
+                                  <span
+                                    className="claim-camera-dot"
+                                    style={{ background: isCameraReady ? "#22c55e" : cameraError ? "#ef4444" : "#38bdf8" }}
+                                  />
+                                  {isCameraReady
+                                    ? "Webcam đang hoạt động"
+                                    : cameraError
+                                    ? "Không thể kết nối webcam"
+                                    : "Đang kết nối webcam..."}
+                                </span>
+                              </div>
+
+                              <div className="claim-camera-viewport">
+                                <video
+                                  ref={videoRef}
+                                  playsInline
+                                  muted
+                                  autoPlay
+                                  className="claim-camera-video"
+                                  style={{ opacity: isCameraReady ? 1 : 0 }}
+                                />
+
+                                {isCameraReady && (
+                                  <>
+                                    {/* Khung định vị khuôn mặt oval giống trang Profile */}
+                                    <div className="claim-oval-guide" />
+                                    <span className="claim-camera-tip">
+                                      Căn chỉnh khuôn mặt vào giữa khung
+                                    </span>
+                                  </>
+                                )}
+
+                                {!isCameraReady && (
+                                  <div className="claim-camera-overlay">
+                                    {cameraError ? (
+                                      <>
+                                        <AlertCircle size={32} color="#fb923c" />
+                                        <p>{cameraError}</p>
+                                        <div className="claim-camera-error-actions">
+                                          <button
+                                            type="button"
+                                            className="btn-claim-retry"
+                                            onClick={() => void startCamera()}
+                                          >
+                                            <RefreshCw size={14} /> Thử lại camera
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="btn-claim-switch-upload"
+                                            onClick={() => {
+                                              stopCamera();
+                                              setActiveTab("upload");
+                                            }}
+                                          >
+                                            <Upload size={14} /> Tải ảnh lên
+                                          </button>
+                                        </div>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Camera size={30} color="#38bdf8" />
+                                        <p>{isCameraLoading ? "Đang kết nối camera..." : "Đang chuẩn bị luồng video..."}</p>
+                                      </>
+                                    )}
                                   </div>
-                                  {/* Thanh kiểm tra góc thẳng & ánh sáng */}
-                                  <div className="claim-angle-check-bar">
-                                    <span className="claim-check-item ok"><Check size={13} /> Nhìn thẳng camera</span>
-                                    <span className="claim-check-item ok"><Check size={13} /> Khung ngắm tròn</span>
-                                    <span className="claim-check-item ok"><Check size={13} /> Đủ ánh sáng</span>
-                                  </div>
-                                  {/* Nút chụp ảnh */}
-                                  <div className="claim-camera-controls">
-                                    <button
-                                      type="button"
-                                      className="btn-claim-capture"
-                                      onClick={capturePhoto}
-                                    >
-                                      <Camera size={17} /> Chụp ảnh ngay
-                                    </button>
-                                  </div>
-                                </>
-                              ) : (
-                                <div style={{ color: "#fff", textAlign: "center", padding: "20px" }}>
-                                  <AlertCircle size={32} color="#ea580c" style={{ margin: "0 auto 8px" }} />
-                                  <p style={{ fontSize: "12.5px" }}>{cameraError || "Đang kết nối camera..."}</p>
+                                )}
+                              </div>
+
+                              {isCameraReady && (
+                                <div className="claim-camera-actions">
                                   <button
                                     type="button"
-                                    className="btn-ticket-sub"
-                                    style={{ marginTop: "10px" }}
-                                    onClick={() => void startCamera()}
+                                    className="btn-claim-capture"
+                                    onClick={capturePhoto}
                                   >
-                                    <RefreshCw size={14} /> Thử lại
+                                    <Camera size={17} /> Chụp ảnh ngay
                                   </button>
                                 </div>
                               )}
                             </div>
                           ) : (
                             <div
-                              className="upload-drop-zone"
-                              style={{ height: "220px" }}
+                              className={`claim-upload-dropzone ${isDragging ? "dragging" : ""}`}
                               onClick={() => fileInputRef.current?.click()}
+                              onDragOver={(e) => {
+                                e.preventDefault();
+                                setIsDragging(true);
+                              }}
+                              onDragLeave={() => setIsDragging(false)}
+                              onDrop={handleDrop}
                             >
-                              <Upload size={36} color="#079fa0" />
-                              <p><strong>Chọn ảnh chân dung chính diện</strong> từ máy tính/điện thoại</p>
-                              <span>Chấp nhận JPG, PNG, WEBP (tối đa 6 MB)</span>
+                              <span className="claim-upload-badge">
+                                <Upload size={26} />
+                              </span>
+                              <p><strong>Kéo thả ảnh chân dung vào đây</strong> hoặc bấm để chọn tệp</p>
+                              <span>Ảnh chụp chính diện, rõ mặt, không đeo kính râm • JPG, PNG, WEBP (tối đa 6 MB)</span>
+                              <button
+                                type="button"
+                                className="btn-claim-select-file"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  fileInputRef.current?.click();
+                                }}
+                              >
+                                <Upload size={14} /> Chọn ảnh từ thiết bị
+                              </button>
                               <input
                                 ref={fileInputRef}
                                 type="file"
@@ -440,11 +550,18 @@ export default function ClaimPage() {
                           )
                         ) : (
                           <div className="claim-preview-container">
-                            <div className="claim-preview-circle">
-                              <img src={previewUrl || ""} alt="Ảnh chân dung đã chụp" className="claim-preview-img" />
+                            <div className="claim-preview-viewport">
+                              <img
+                                src={previewUrl || ""}
+                                alt="Ảnh chân dung đã chụp"
+                                className="claim-preview-img"
+                                style={{ objectFit: capturedBlob ? "cover" : "contain" }}
+                              />
+                              {capturedBlob && <div className="claim-oval-guide captured" />}
                             </div>
                             <div className="claim-preview-status">
-                              <CheckCircle2 size={16} /> Khuôn mặt hợp lệ • Đã căn chỉnh góc thẳng
+                              <CheckCircle2 size={16} />
+                              {selectedFile ? `Đã chọn: ${selectedFile.name}` : "Ảnh chân dung hợp lệ • Đã căn chỉnh"}
                             </div>
                             <button
                               type="button"

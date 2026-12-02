@@ -1138,15 +1138,50 @@
   color: #ffffff;
 }
 
-.customer-site .claim-camera-viewport {
+.customer-site .claim-camera-card {
   width: 100%;
-  height: 320px;
+  background: #0f172a;
+  border-radius: 12px;
+  padding: 16px;
+  color: #ffffff;
+}
+
+.customer-site .claim-camera-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.customer-site .claim-camera-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #38bdf8;
+}
+
+.customer-site .claim-camera-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.customer-site .claim-camera-viewport,
+.customer-site .claim-preview-viewport {
+  width: 100%;
+  max-width: 420px;
+  aspect-ratio: 4 / 3;
+  margin: 0 auto;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #000;
-  border-radius: 12px;
+  background: #000000;
+  border: 2px solid #334155;
+  border-radius: 10px;
   overflow: hidden;
 }
 
@@ -1155,6 +1190,108 @@
   height: 100%;
   object-fit: cover;
   transform: scaleX(-1);
+  transition: opacity 0.2s ease;
+}
+
+.customer-site .claim-oval-guide {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 160px;
+  height: 200px;
+  border: 2px dashed #38bdf8;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35);
+}
+
+.customer-site .claim-oval-guide.captured {
+  border: 2.5px solid #22c55e;
+  box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.45);
+}
+
+.customer-site .claim-camera-tip {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  color: #e2e8f0;
+  background: rgba(0, 0, 0, 0.65);
+  padding: 3px 10px;
+  border-radius: 4px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.customer-site .claim-camera-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+.customer-site .claim-camera-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  color: #e2e8f0;
+  background: rgba(15, 23, 42, 0.92);
+}
+
+.customer-site .claim-camera-overlay p {
+  margin: 0;
+  max-width: 380px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.customer-site .claim-camera-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.customer-site .btn-claim-retry,
+.customer-site .btn-claim-switch-upload {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.customer-site .btn-claim-retry {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.customer-site .btn-claim-retry:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.customer-site .btn-claim-switch-upload {
+  background: #079fa0;
+  color: #ffffff;
+  border: 1px solid #079fa0;
+}
+
+.customer-site .btn-claim-switch-upload:hover {
+  background: #068485;
 }
 
 .customer-site .claim-circle-guide {
@@ -1167,8 +1304,8 @@
 }
 
 .customer-site .claim-circle-inner {
-  width: 210px;
-  height: 210px;
+  width: 196px;
+  height: 196px;
   border: 2.5px dashed #22c55e;
   border-radius: 50%;
   box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
@@ -1186,15 +1323,16 @@
 
 .customer-site .claim-angle-check-bar {
   position: absolute;
-  top: 10px;
+  top: 12px;
   left: 12px;
   right: 12px;
   display: flex;
-  justify-content: space-between;
-  gap: 6px;
-  background: rgba(15, 23, 42, 0.75);
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 16px;
+  background: rgba(15, 23, 42, 0.78);
   backdrop-filter: blur(4px);
-  padding: 6px 10px;
+  padding: 6px 12px;
   border-radius: 20px;
   font-size: 11px;
   font-weight: 700;
@@ -1213,31 +1351,113 @@
 
 .customer-site .claim-camera-controls {
   position: absolute;
-  bottom: 12px;
+  bottom: 14px;
   left: 0;
   right: 0;
   display: flex;
   justify-content: center;
 }
 
-.customer-site .btn-claim-capture {
+.customer-site .claim-upload-dropzone {
+  width: 100%;
+  min-height: 260px;
+  padding: 28px 20px;
+  border: 2px dashed #94a3b8;
+  border-radius: 12px;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.customer-site .claim-upload-dropzone:hover,
+.customer-site .claim-upload-dropzone.dragging {
+  border-color: #079fa0;
+  background: #f0fdfa;
+}
+
+.customer-site .claim-upload-badge {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #e6f7f5;
+  color: #079fa0;
+  display: grid;
+  place-items: center;
+  margin-bottom: 4px;
+}
+
+.customer-site .claim-upload-dropzone p {
+  margin: 0;
+  font-size: 13.5px;
+  color: #0f172a;
+}
+
+.customer-site .claim-upload-dropzone span {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.customer-site .btn-claim-select-file {
+  margin-top: 8px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 9px 24px;
-  background: #ea580c;
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1.5px solid #079fa0;
+  background: #ffffff;
+  color: #079fa0;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.customer-site .btn-claim-select-file:hover {
+  background: #079fa0;
+  color: #ffffff;
+}
+
+@media (max-width: 640px) {
+  .customer-site .claim-tab-controls {
+    flex-direction: column;
+  }
+  .customer-site .claim-camera-viewport,
+  .customer-site .claim-preview-viewport {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+  }
+  .customer-site .claim-oval-guide {
+    width: 135px;
+    height: 170px;
+  }
+}
+
+.customer-site .btn-claim-capture {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 22px;
+  background: #0284c7;
   color: #fff;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   border: none;
-  border-radius: 24px;
+  border-radius: 8px;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(234, 88, 12, 0.4);
+  box-shadow: 0 2px 10px rgba(2, 132, 199, 0.4);
   transition: all 0.15s ease;
 }
 
 .customer-site .btn-claim-capture:hover {
-  background: #c2410c;
+  background: #0369a1;
 }
 
 .customer-site .claim-preview-container {
