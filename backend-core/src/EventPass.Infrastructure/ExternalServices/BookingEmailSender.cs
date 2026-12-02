@@ -85,8 +85,17 @@ public class BookingEmailSender(IConfiguration configuration, ILogger<BookingEma
                 BodyEncoding = Encoding.UTF8,
                 SubjectEncoding = Encoding.UTF8
             };
-            await client.SendMailAsync(mail, ct);
+            // Giới hạn thời gian chờ SMTP (mặc định 5s, cấu hình qua BookingMail:TimeoutSeconds) tránh treo đơn khi bị chặn cổng mail
+            var timeoutSeconds = Math.Max(1, configuration.GetValue("BookingMail:TimeoutSeconds", 5));
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+            await client.SendMailAsync(mail, timeoutCts.Token);
             return true;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning("Gửi email đơn {OrderCode} quá thời gian chờ SMTP.", message.OrderCode);
+            return false;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

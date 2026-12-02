@@ -43,6 +43,9 @@ public class EmailService : IEmailService
 
         mailMessage.To.Add(toEmail);
 
-        await client.SendMailAsync(mailMessage);
+        // Giới hạn thời gian chờ SMTP (mặc định 5s, có thể cấu hình qua EmailSettings:TimeoutSeconds) tránh treo luồng khi máy chủ bị chặn cổng mail
+        var timeoutSeconds = int.TryParse(_configuration["EmailSettings:TimeoutSeconds"], out var configured) && configured > 0 ? configured : 5;
+        using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
+        await client.SendMailAsync(mailMessage, timeoutCts.Token);
     }
 }
