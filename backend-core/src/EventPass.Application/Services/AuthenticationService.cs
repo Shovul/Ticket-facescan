@@ -140,13 +140,16 @@ public partial class AuthenticationService : IAuthService
 
     public async Task<ApiResponse<bool>> ForgotPasswordAsync(ForgotPasswordRequestDto request)
     {
-        if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Email))
-            return ApiResponse<bool>.Fail("Tên đăng nhập và Email không được để trống.");
+        if (string.IsNullOrWhiteSpace(request.Email))
+            return ApiResponse<bool>.Fail("Email không được để trống.");
 
-        var user = await _userRepository.GetByUsernameAsync(request.Username.Trim());
+        var email = request.Email.Trim();
+        var user = !string.IsNullOrWhiteSpace(request.Username)
+            ? await _userRepository.GetByUsernameAsync(request.Username.Trim())
+            : await _userRepository.GetByEmailAsync(email);
 
         // BR01: Luon phan hoi trung lap bao mat
-        if (user == null || !user.Email.Equals(request.Email.Trim(), StringComparison.OrdinalIgnoreCase))
+        if (user == null || !user.Email.Equals(email, StringComparison.OrdinalIgnoreCase))
         {
             return ApiResponse<bool>.Ok(true, "Nếu thông tin chính xác, liên kết đặt lại mật khẩu đã được gửi về email của bạn.");
         }
