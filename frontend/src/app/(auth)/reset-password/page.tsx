@@ -76,6 +76,7 @@ function ResetPasswordContent() {
       const res = await authApi.resetPassword({
         token: token.trim(),
         newPassword: newPassword.trim(),
+        confirmPassword: confirmPassword.trim(),
       });
 
       if (res.success) {
