@@ -116,7 +116,7 @@ namespace EventPass.Application.Services
                 newEvent.Kiosks.Add(new Kiosk 
                 { 
                     Name = string.IsNullOrWhiteSpace(k.Name) ? "Kiosk Cổng 1" : k.Name,
-                    Location = k.Location,
+                    Location = k.Location ?? string.Empty,
                     SecretToken = !string.IsNullOrEmpty(k.SecretToken) ? k.SecretToken : $"stk_{Guid.NewGuid():N}"[..12], 
                     IsActive = true
                 });
