@@ -57,6 +57,18 @@ public class AiServiceClient : IAiServiceClient
             var response = await _httpClient.SendAsync(request, cancellationToken);
             var json = await response.Content.ReadAsStringAsync(cancellationToken);
 
+            var trimmed = json.TrimStart();
+            if (string.IsNullOrWhiteSpace(trimmed) || trimmed.StartsWith('<'))
+            {
+                _logger.LogWarning("AI Service trả về phản hồi không phải JSON (HTTP {StatusCode}). Có thể đang cold-start hoặc lỗi gateway.", (int)response.StatusCode);
+                return new AiFaceExtractionResult
+                {
+                    Success = false,
+                    ErrorCode = "AI_SERVICE_UNAVAILABLE",
+                    ErrorMessage = $"Dịch vụ AI nhận diện khuôn mặt đang khởi động hoặc tạm gián đoạn (HTTP {(int)response.StatusCode}). Vui lòng thử lại sau 15–30 giây."
+                };
+            }
+
             var options = new JsonSerializerOptions
             {
                 PropertyNameCaseInsensitive = true
@@ -65,7 +77,7 @@ public class AiServiceClient : IAiServiceClient
             AiFaceExtractionResult? result = null;
             try
             {
-                using var doc = JsonDocument.Parse(json);
+                using var doc = JsonDocument.Parse(trimmed);
                 var root = doc.RootElement;
                 if (root.TryGetProperty("detail", out var detailElem) && detailElem.ValueKind == JsonValueKind.Object)
                 {
@@ -73,9 +85,17 @@ public class AiServiceClient : IAiServiceClient
                 }
                 result = JsonSerializer.Deserialize<AiFaceExtractionResult>(root.GetRawText(), options);
             }
-            catch
+            catch (JsonException ex)
             {
-                result = JsonSerializer.Deserialize<AiFaceExtractionResult>(json, options);
+                _logger.LogWarning(ex, "AI Service trả về JSON không hợp lệ (HTTP {StatusCode}).", (int)response.StatusCode);
+                return new AiFaceExtractionResult
+                {
+                    Success = false,
+                    ErrorCode = response.IsSuccessStatusCode ? "AI_DESERIALIZATION_FAILED" : "AI_SERVICE_UNAVAILABLE",
+                    ErrorMessage = response.IsSuccessStatusCode
+                        ? "Không thể đọc dữ liệu phản hồi từ AI Service."
+                        : $"Dịch vụ AI đang tạm gián đoạn (HTTP {(int)response.StatusCode}). Vui lòng thử lại sau giây lát."
+                };
             }
 
             if (result == null)
