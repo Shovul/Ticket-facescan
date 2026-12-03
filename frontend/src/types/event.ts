@@ -7,8 +7,24 @@ export interface CreateTicketDto {
 
 export interface CreateKioskDto {
   name: string;
-  location: string;
+  location?: string | null;
   secretToken: string;
+}
+
+export interface KioskItem {
+  id: number;
+  eventId?: number;
+  name: string;
+  location?: string | null;
+  secretToken: string;
+  isActive: boolean;
+}
+
+export interface UpsertKioskPayload {
+  name: string;
+  location?: string | null;
+  secretToken?: string | null;
+  isActive: boolean;
 }
 
 export interface CreateEventDto {
@@ -60,5 +76,5 @@ export interface EventDetailResponse extends CreateEventDto {
   status: number;
   createdAt: string;
   tickets: (CreateTicketDto & { id: number; description: string; quantitySold: number })[];
-  kiosks: (CreateKioskDto & { id: number; secretToken: string; isActive: boolean })[];
+  kiosks: KioskItem[];
 }

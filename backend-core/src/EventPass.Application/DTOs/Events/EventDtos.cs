@@ -48,6 +48,14 @@ namespace EventPass.Application.DTOs.Events
         public string? SecretToken { get; set; } 
     }
 
+    public class UpsertKioskDto
+    {
+        public string Name { get; set; } = string.Empty;
+        public string? Location { get; set; }
+        public string? SecretToken { get; set; }
+        public bool IsActive { get; set; } = true;
+    }
+
     public class EventSummaryDto
     {
         public int Id { get; set; }

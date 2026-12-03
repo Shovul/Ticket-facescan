@@ -61,6 +61,8 @@ services:
       - AI_SERVICE_URL=http://ai-service:8000
       - AI_INTERNAL_API_KEY=${AI_INTERNAL_API_KEY:-eventpass_internal_ai_token_2026}
       - JWT_SECRET=${JWT_SECRET:-super_secret_key_eventpass_auth_2026_very_long_string_min_32_chars}
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:3000}
+      - FrontendUrl=${FRONTEND_URL:-http://localhost:3000}
       - DatabaseSeed__Enabled=true
       # PayOS Online Payment Gateway
       - PayOS__ClientId=${PAYOS_CLIENT_ID:-}

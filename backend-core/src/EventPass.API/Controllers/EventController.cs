@@ -119,6 +119,110 @@ namespace EventPass.API.Controllers
             }
         }
 
+        [HttpPost("{id}/kiosks")]
+        public async Task<IActionResult> AddKiosk(int id, [FromBody] UpsertKioskDto dto)
+        {
+            try
+            {
+                var kiosk = await _eventService.AddKioskAsync(id, dto);
+                return Ok(new
+                {
+                    id = kiosk.Id,
+                    eventId = kiosk.EventId,
+                    name = kiosk.Name,
+                    location = kiosk.Location,
+                    secretToken = kiosk.SecretToken,
+                    isActive = kiosk.IsActive
+                });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { Error = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { Error = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Lỗi hệ thống khi thêm trạm Kiosk cho sự kiện ID: {EventId}", id);
+                return StatusCode(500, new { Error = "Không thể thêm trạm Kiosk lúc này." });
+            }
+        }
+
+        [HttpPut("{id}/kiosks/{kioskId}")]
+        public async Task<IActionResult> UpdateKiosk(int id, int kioskId, [FromBody] UpsertKioskDto dto)
+        {
+            try
+            {
+                var kiosk = await _eventService.UpdateKioskAsync(id, kioskId, dto);
+                return Ok(new
+                {
+                    id = kiosk.Id,
+                    eventId = kiosk.EventId,
+                    name = kiosk.Name,
+                    location = kiosk.Location,
+                    secretToken = kiosk.SecretToken,
+                    isActive = kiosk.IsActive
+                });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { Error = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { Error = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Lỗi hệ thống khi cập nhật trạm Kiosk ID: {KioskId}", kioskId);
+                return StatusCode(500, new { Error = "Không thể cập nhật trạm Kiosk lúc này." });
+            }
+        }
+
+        [HttpPost("{id}/kiosks/{kioskId}/regenerate-token")]
+        public async Task<IActionResult> RegenerateKioskToken(int id, int kioskId)
+        {
+            try
+            {
+                var newToken = await _eventService.RegenerateKioskTokenAsync(id, kioskId);
+                return Ok(new { Message = "Đã cấp lại Secret Token mới.", secretToken = newToken });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { Error = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Lỗi hệ thống khi cấp lại token cho Kiosk ID: {KioskId}", kioskId);
+                return StatusCode(500, new { Error = "Không thể cấp lại Secret Token lúc này." });
+            }
+        }
+
+        [HttpDelete("{id}/kiosks/{kioskId}")]
+        public async Task<IActionResult> DeleteKiosk(int id, int kioskId)
+        {
+            try
+            {
+                await _eventService.DeleteKioskAsync(id, kioskId);
+                return Ok(new { Message = "Đã xóa trạm Kiosk thành công." });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { Error = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { Error = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Lỗi hệ thống khi xóa trạm Kiosk ID: {KioskId}", kioskId);
+                return StatusCode(500, new { Error = "Không thể xóa trạm Kiosk lúc này." });
+            }
+        }
+
         [HttpGet]
         public async Task<IActionResult> GetEvents([FromQuery] int page = 1, [FromQuery] int pageSize = 10, [FromQuery] string search = "", [FromQuery] string status = "all")
         {

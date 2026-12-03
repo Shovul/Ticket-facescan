@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { CreateEventDto, PaginatedEventResponse, EventDetailResponse } from '../types/event';
+import { CreateEventDto, PaginatedEventResponse, EventDetailResponse, KioskItem, UpsertKioskPayload } from '../types/event';
 
 const apiClient = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1',
@@ -130,5 +130,24 @@ export const eventService = {
   getEventById: async (id: number): Promise<EventDetailResponse> => {
     const response = await apiClient.get(`/events/${id}`);
     return response.data;
+  },
+
+  addKiosk: async (eventId: number, payload: UpsertKioskPayload): Promise<KioskItem> => {
+    const response = await apiClient.post(`/events/${eventId}/kiosks`, payload);
+    return response.data;
+  },
+
+  updateKiosk: async (eventId: number, kioskId: number, payload: UpsertKioskPayload): Promise<KioskItem> => {
+    const response = await apiClient.put(`/events/${eventId}/kiosks/${kioskId}`, payload);
+    return response.data;
+  },
+
+  regenerateKioskToken: async (eventId: number, kioskId: number): Promise<{ message: string; secretToken: string }> => {
+    const response = await apiClient.post(`/events/${eventId}/kiosks/${kioskId}/regenerate-token`);
+    return response.data;
+  },
+
+  deleteKiosk: async (eventId: number, kioskId: number): Promise<void> => {
+    await apiClient.delete(`/events/${eventId}/kiosks/${kioskId}`);
   }
 };

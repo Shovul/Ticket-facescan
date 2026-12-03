@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { eventService } from '../../../../services/eventService';
-import { EventDetailResponse } from '../../../../types/event';
+import { EventDetailResponse, KioskItem } from '../../../../types/event';
 import { useNotification } from '../../../../components/shared/NotificationProvider';
 import '../../../../styles/edit-event.css';
 
@@ -19,6 +19,16 @@ export default function EventDetailPage() {
   const [isEditing, setIsEditing] = useState(false);
   const [visibleTokens, setVisibleTokens] = useState<Record<number, boolean>>({});
   const [copiedKioskId, setCopiedKioskId] = useState<number | null>(null);
+  const [kioskModalOpen, setKioskModalOpen] = useState(false);
+  const [editingKiosk, setEditingKiosk] = useState<KioskItem | null>(null);
+  const [savingKiosk, setSavingKiosk] = useState(false);
+  const [kioskBusyId, setKioskBusyId] = useState<number | null>(null);
+  const [kioskForm, setKioskForm] = useState({
+    name: '',
+    location: '',
+    secretToken: '',
+    isActive: true,
+  });
 
   const [formData, setFormData] = useState({
     organizerName: '',
@@ -120,6 +130,139 @@ export default function EventDetailPage() {
       ...prev,
       [kioskId]: !prev[kioskId],
     }));
+  };
+
+  const openAddKioskModal = () => {
+    setEditingKiosk(null);
+    setKioskForm({
+      name: '',
+      location: '',
+      secretToken: '',
+      isActive: true,
+    });
+    setKioskModalOpen(true);
+  };
+
+  const openEditKioskModal = (kiosk: KioskItem) => {
+    setEditingKiosk(kiosk);
+    setKioskForm({
+      name: kiosk.name || '',
+      location: kiosk.location || '',
+      secretToken: '',
+      isActive: kiosk.isActive,
+    });
+    setKioskModalOpen(true);
+  };
+
+  const closeKioskModal = () => {
+    if (savingKiosk) return;
+    setKioskModalOpen(false);
+    setEditingKiosk(null);
+  };
+
+  const handleSaveKiosk = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!kioskForm.name.trim()) {
+      notify('Tên trạm Kiosk không được để trống.', 'error');
+      return;
+    }
+
+    setSavingKiosk(true);
+    try {
+      const payload = {
+        name: kioskForm.name.trim(),
+        location: kioskForm.location.trim() || null,
+        secretToken: kioskForm.secretToken.trim() || null,
+        isActive: kioskForm.isActive,
+      };
+
+      if (editingKiosk) {
+        const updated = await eventService.updateKiosk(eventId, editingKiosk.id, payload);
+        setEvent((prev) =>
+          prev
+            ? {
+                ...prev,
+                kiosks: prev.kiosks.map((k) => (k.id === updated.id ? updated : k)),
+              }
+            : prev
+        );
+        notify('Đã cập nhật thông tin trạm Kiosk thành công!', 'success');
+      } else {
+        const created = await eventService.addKiosk(eventId, payload);
+        setEvent((prev) =>
+          prev
+            ? {
+                ...prev,
+                kiosks: [...(prev.kiosks || []), created],
+              }
+            : prev
+        );
+        setVisibleTokens((prev) => ({ ...prev, [created.id]: true }));
+        notify('Đã thêm trạm Kiosk mới thành công!', 'success');
+      }
+
+      setKioskModalOpen(false);
+      setEditingKiosk(null);
+    } catch (err: any) {
+      notify(err.response?.data?.Error || 'Không thể lưu thông tin trạm Kiosk.', 'error');
+    } finally {
+      setSavingKiosk(false);
+    }
+  };
+
+  const handleRegenerateToken = async (kiosk: KioskItem) => {
+    if (!window.confirm(`Bạn có chắc muốn cấp lại Secret Token mới cho trạm "${kiosk.name}"? Token cũ sẽ ngừng hoạt động.`)) {
+      return;
+    }
+
+    setKioskBusyId(kiosk.id);
+    try {
+      const res = await eventService.regenerateKioskToken(eventId, kiosk.id);
+      setEvent((prev) =>
+        prev
+          ? {
+              ...prev,
+              kiosks: prev.kiosks.map((k) =>
+                k.id === kiosk.id ? { ...k, secretToken: res.secretToken } : k
+              ),
+            }
+          : prev
+      );
+      setVisibleTokens((prev) => ({ ...prev, [kiosk.id]: true }));
+      notify('Đã cấp lại Secret Token mới thành công!', 'success');
+    } catch (err: any) {
+      notify(err.response?.data?.Error || 'Không thể cấp lại Secret Token.', 'error');
+    } finally {
+      setKioskBusyId(null);
+    }
+  };
+
+  const handleDeleteKiosk = async (kiosk: KioskItem) => {
+    if ((event?.kiosks?.length || 0) <= 1) {
+      notify('Sự kiện cần duy trì tối thiểu 1 trạm Kiosk.', 'error');
+      return;
+    }
+    if (!window.confirm(`Bạn có chắc muốn xóa trạm "${kiosk.name}"?`)) {
+      return;
+    }
+
+    setKioskBusyId(kiosk.id);
+    try {
+      await eventService.deleteKiosk(eventId, kiosk.id);
+      setEvent((prev) =>
+        prev
+          ? {
+              ...prev,
+              kiosks: prev.kiosks.filter((k) => k.id !== kiosk.id),
+            }
+          : prev
+      );
+      notify('Đã xóa trạm Kiosk thành công!', 'success');
+    } catch (err: any) {
+      notify(err.response?.data?.Error || 'Không thể xóa trạm Kiosk.', 'error');
+    } finally {
+      setKioskBusyId(null);
+    }
   };
 
   if (loading) return <div style={{ padding: 40, textAlign: 'center', color: '#079FA0', fontWeight: 'bold' }}>Đang tải dữ liệu chi tiết...</div>;
@@ -328,7 +471,7 @@ export default function EventDetailPage() {
                   <h3 style={{ fontSize: '15px', fontWeight: 800, color: 'var(--color-navy)' }}>Trạm Soát Vé Tự Động (Làn Kiosk Điểm Danh)</h3>
                   <p style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: '4px' }}>Quản lý định danh các thiết bị Kiosk camera tại cổng vào sự kiện</p>
                 </div>
-                <button type="button" className="btn-action-primary">
+                <button type="button" className="btn-action-primary" onClick={openAddKioskModal}>
                   <svg className="icon" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                   <span>Thêm trạm mới</span>
                 </button>
@@ -337,46 +480,107 @@ export default function EventDetailPage() {
               <table className="station-list-table">
                 <thead>
                   <tr>
-                    <th style={{ width: '45%' }}>Tên trạm / Làn kiểm soát</th>
-                    <th style={{ width: '35%' }}>Secret Token (Định danh trạm)</th>
-                    <th style={{ textAlign: 'right', width: '20%' }}>Thao tác</th>
+                    <th style={{ width: '32%' }}>Tên trạm / Làn kiểm soát</th>
+                    <th style={{ width: '16%' }}>Trạng thái</th>
+                    <th style={{ width: '30%' }}>Secret Token (Định danh trạm)</th>
+                    <th style={{ textAlign: 'right', width: '22%' }}>Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {event.kiosks?.map((kiosk) => (
-                    <tr key={kiosk.id}>
-                      <td><strong>{kiosk.name}</strong><br/><span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>{kiosk.location || 'Cổng chính'}</span></td>
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          {visibleTokens[kiosk.id] ? (
-                            <span onClick={() => handleToggleOrCopy(kiosk.id, kiosk.secretToken)} className="token-masked" style={{ fontFamily: 'monospace', fontWeight: 600, cursor: 'pointer' }}>{kiosk.secretToken}</span>
-                          ) : (
-                            <span className="token-masked">••••••••••••••••</span>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => toggleTokenVisibility(kiosk.id)}
-                            style={{
-                              background: '#f1f5f9',
-                              border: '1px solid #e2e8f0',
-                              color: 'var(--color-teal)',
-                              fontSize: '12px',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              padding: '4px 8px',
-                              minWidth: '50px',
-                              borderRadius: '4px'
-                            }}
-                          >
-                            {visibleTokens[kiosk.id] ? 'Ẩn' : 'Hiển thị'}
-                          </button>
-                        </div>
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <button type="button" className="btn-action-secondary" style={{ padding: '4px 10px', fontSize: '11.5px' }}>Cài đặt / Đổi tên</button>
+                  {(!event.kiosks || event.kiosks.length === 0) ? (
+                    <tr>
+                      <td colSpan={4} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '24px' }}>
+                        Chưa có trạm Kiosk nào cho sự kiện này. Hãy bấm &ldquo;Thêm trạm mới&rdquo; để khởi tạo.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    event.kiosks.map((kiosk) => (
+                      <tr key={kiosk.id}>
+                        <td>
+                          <strong>{kiosk.name}</strong>
+                          <br />
+                          <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>{kiosk.location || 'Cổng chính'}</span>
+                        </td>
+                        <td>
+                          <span className={`kiosk-status-badge ${kiosk.isActive ? 'active' : 'inactive'}`}>
+                            {kiosk.isActive ? 'Đang hoạt động' : 'Tạm khóa'}
+                          </span>
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            {visibleTokens[kiosk.id] ? (
+                              <span
+                                onClick={() => handleToggleOrCopy(kiosk.id, kiosk.secretToken)}
+                                title="Bấm để sao chép Token"
+                                className="token-masked"
+                                style={{ fontFamily: 'monospace', fontWeight: 600, cursor: 'pointer' }}
+                              >
+                                {copiedKioskId === kiosk.id ? 'Đã sao chép!' : kiosk.secretToken}
+                              </span>
+                            ) : (
+                              <span className="token-masked">••••••••••••••••</span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => toggleTokenVisibility(kiosk.id)}
+                              style={{
+                                background: '#f1f5f9',
+                                border: '1px solid #e2e8f0',
+                                color: 'var(--color-teal)',
+                                fontSize: '12px',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                padding: '4px 8px',
+                                minWidth: '50px',
+                                borderRadius: '4px'
+                              }}
+                            >
+                              {visibleTokens[kiosk.id] ? 'Ẩn' : 'Hiển thị'}
+                            </button>
+                          </div>
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', justifyContent: 'flex-end' }}>
+                            <button
+                              type="button"
+                              className="btn-action-secondary"
+                              style={{ padding: '4px 10px', fontSize: '11.5px' }}
+                              disabled={kioskBusyId === kiosk.id}
+                              onClick={() => openEditKioskModal(kiosk)}
+                            >
+                              Cài đặt / Sửa
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-action-secondary"
+                              style={{ padding: '4px 10px', fontSize: '11.5px' }}
+                              disabled={kioskBusyId === kiosk.id}
+                              onClick={() => handleRegenerateToken(kiosk)}
+                              title="Cấp lại Secret Token mới"
+                            >
+                              Đổi Token
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-action-danger"
+                              style={{
+                                padding: '4px 10px',
+                                fontSize: '11.5px',
+                                background: '#fff',
+                                color: 'var(--danger)',
+                                opacity: (event.kiosks?.length || 0) <= 1 ? 0.5 : 1,
+                              }}
+                              disabled={kioskBusyId === kiosk.id}
+                              onClick={() => handleDeleteKiosk(kiosk)}
+                              title={(event.kiosks?.length || 0) <= 1 ? 'Cần duy trì tối thiểu 1 trạm Kiosk' : 'Xóa trạm Kiosk'}
+                            >
+                              Xóa
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -461,6 +665,72 @@ export default function EventDetailPage() {
           </div>
         </div>
       </main>
+
+      {kioskModalOpen && (
+        <div className="kiosk-modal-overlay" onClick={closeKioskModal}>
+          <div className="kiosk-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="kiosk-modal-header">
+              <h4>{editingKiosk ? `Chỉnh sửa trạm: ${editingKiosk.name}` : 'Thêm trạm Kiosk mới'}</h4>
+              <button type="button" className="kiosk-modal-close" onClick={closeKioskModal} aria-label="Đóng">
+                &times;
+              </button>
+            </div>
+            <form onSubmit={handleSaveKiosk}>
+              <div className="kiosk-modal-body">
+                <div className="form-field">
+                  <label className="field-label">Tên trạm Kiosk <span className="req">*</span></label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="VD: Kiosk Cổng A - Làn VIP"
+                    value={kioskForm.name}
+                    onChange={(e) => setKioskForm((prev) => ({ ...prev, name: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="field-label">Vị trí / Khu vực đặt máy</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="VD: Sảnh chính tầng 1"
+                    value={kioskForm.location}
+                    onChange={(e) => setKioskForm((prev) => ({ ...prev, location: e.target.value }))}
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="field-label">
+                    {editingKiosk ? 'Secret Token mới (để trống nếu giữ nguyên)' : 'Secret Token (để trống để tự động sinh)'}
+                  </label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder={editingKiosk ? 'Nhập token mới hoặc bỏ trống...' : 'VD: SGU-KIOSK-GATE-02'}
+                    value={kioskForm.secretToken}
+                    onChange={(e) => setKioskForm((prev) => ({ ...prev, secretToken: e.target.value }))}
+                  />
+                </div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 700, color: 'var(--color-navy)', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={kioskForm.isActive}
+                    onChange={(e) => setKioskForm((prev) => ({ ...prev, isActive: e.target.checked }))}
+                  />
+                  <span>Kích hoạt trạm Kiosk (cho phép điểm danh)</span>
+                </label>
+              </div>
+              <div className="kiosk-modal-footer">
+                <button type="button" className="btn-action-secondary" onClick={closeKioskModal} disabled={savingKiosk}>
+                  Hủy
+                </button>
+                <button type="submit" className="btn-action-primary" disabled={savingKiosk}>
+                  {savingKiosk ? 'Đang lưu...' : editingKiosk ? 'Lưu thay đổi' : 'Tạo trạm Kiosk'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </>
   );
 }

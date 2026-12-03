@@ -81,3 +81,16 @@
 .btn-action-secondary { padding: 8px 16px; background: #fff; color: var(--color-navy); border: 1.5px solid var(--card-border); border-radius: 6px; font-family: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s ease; }
 .btn-action-secondary:hover { border-color: var(--color-teal); color: var(--color-teal); }
 .btn-action-danger { padding: 8px 16px; background: var(--danger); color: #fff; border: 1.5px solid var(--danger); border-radius: 6px; font-family: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: all 0.15s ease; }
+
+.kiosk-status-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
+.kiosk-status-badge.active { background: #dcfce7; color: #166534; }
+.kiosk-status-badge.inactive { background: #fee2e2; color: #991b1b; }
+
+.kiosk-modal-overlay { position: fixed; inset: 0; background: rgba(1, 36, 53, 0.52); backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
+.kiosk-modal-card { background: #fff; border: 1.5px solid var(--card-border); border-radius: 12px; width: 100%; max-width: 480px; box-shadow: 0 20px 50px rgba(2, 56, 82, 0.22); overflow: hidden; }
+.kiosk-modal-header { padding: 16px 20px; border-bottom: 1px solid var(--hairline); display: flex; align-items: center; justify-content: space-between; }
+.kiosk-modal-header h4 { margin: 0; font-size: 15.5px; font-weight: 800; color: var(--color-navy); }
+.kiosk-modal-close { background: transparent; border: none; font-size: 20px; line-height: 1; color: var(--text-muted); cursor: pointer; padding: 2px 6px; border-radius: 4px; }
+.kiosk-modal-close:hover { background: var(--bg-page); color: var(--color-navy); }
+.kiosk-modal-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+.kiosk-modal-footer { padding: 14px 20px; border-top: 1px solid var(--hairline); background: #f8fbfa; display: flex; justify-content: flex-end; gap: 10px; }

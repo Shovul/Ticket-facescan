@@ -239,6 +239,99 @@ namespace EventPass.Application.Services
             return Task.FromResult(newToken);
         }
 
+        public async Task<Kiosk> AddKioskAsync(int eventId, UpsertKioskDto dto)
+        {
+            if (string.IsNullOrWhiteSpace(dto.Name))
+                throw new ArgumentException("Tên trạm Kiosk không được để trống.");
+
+            var existingEvent = await _eventRepo.GetEventWithDetailsAsync(eventId)
+                ?? throw new KeyNotFoundException("Không tìm thấy sự kiện.");
+
+            var token = !string.IsNullOrWhiteSpace(dto.SecretToken)
+                ? dto.SecretToken.Trim()
+                : $"stk_{Guid.NewGuid():N}"[..12];
+
+            var newKiosk = new Kiosk
+            {
+                EventId = eventId,
+                Name = dto.Name.Trim(),
+                Location = string.IsNullOrWhiteSpace(dto.Location) ? null : dto.Location.Trim(),
+                SecretToken = token,
+                IsActive = dto.IsActive
+            };
+
+            existingEvent.Kiosks.Add(newKiosk);
+            await _eventRepo.UpdateAsync(existingEvent);
+            await _eventRepo.SaveChangesAsync();
+
+            return newKiosk;
+        }
+
+        public async Task<Kiosk> UpdateKioskAsync(int eventId, int kioskId, UpsertKioskDto dto)
+        {
+            if (string.IsNullOrWhiteSpace(dto.Name))
+                throw new ArgumentException("Tên trạm Kiosk không được để trống.");
+
+            var existingEvent = await _eventRepo.GetEventWithDetailsAsync(eventId)
+                ?? throw new KeyNotFoundException("Không tìm thấy sự kiện.");
+
+            var kiosk = existingEvent.Kiosks.FirstOrDefault(k => k.Id == kioskId && !k.IsDeleted)
+                ?? throw new KeyNotFoundException("Không tìm thấy trạm Kiosk.");
+
+            kiosk.Name = dto.Name.Trim();
+            kiosk.Location = string.IsNullOrWhiteSpace(dto.Location) ? null : dto.Location.Trim();
+            kiosk.IsActive = dto.IsActive;
+            kiosk.UpdatedAt = DateTime.UtcNow;
+
+            if (!string.IsNullOrWhiteSpace(dto.SecretToken))
+            {
+                kiosk.SecretToken = dto.SecretToken.Trim();
+            }
+
+            await _eventRepo.UpdateAsync(existingEvent);
+            await _eventRepo.SaveChangesAsync();
+
+            return kiosk;
+        }
+
+        public async Task<string> RegenerateKioskTokenAsync(int eventId, int kioskId)
+        {
+            var existingEvent = await _eventRepo.GetEventWithDetailsAsync(eventId)
+                ?? throw new KeyNotFoundException("Không tìm thấy sự kiện.");
+
+            var kiosk = existingEvent.Kiosks.FirstOrDefault(k => k.Id == kioskId && !k.IsDeleted)
+                ?? throw new KeyNotFoundException("Không tìm thấy trạm Kiosk.");
+
+            var newToken = $"stk_{Guid.NewGuid():N}"[..12];
+            kiosk.SecretToken = newToken;
+            kiosk.UpdatedAt = DateTime.UtcNow;
+
+            await _eventRepo.UpdateAsync(existingEvent);
+            await _eventRepo.SaveChangesAsync();
+
+            return newToken;
+        }
+
+        public async Task DeleteKioskAsync(int eventId, int kioskId)
+        {
+            var existingEvent = await _eventRepo.GetEventWithDetailsAsync(eventId)
+                ?? throw new KeyNotFoundException("Không tìm thấy sự kiện.");
+
+            var activeKiosks = existingEvent.Kiosks.Where(k => !k.IsDeleted).ToList();
+            var kiosk = activeKiosks.FirstOrDefault(k => k.Id == kioskId)
+                ?? throw new KeyNotFoundException("Không tìm thấy trạm Kiosk.");
+
+            if (activeKiosks.Count <= 1)
+                throw new ArgumentException("E4: Cần duy trì tối thiểu 1 trạm Kiosk cho sự kiện.");
+
+            kiosk.IsDeleted = true;
+            kiosk.DeletedAt = DateTime.UtcNow;
+            kiosk.IsActive = false;
+
+            await _eventRepo.UpdateAsync(existingEvent);
+            await _eventRepo.SaveChangesAsync();
+        }
+
         private void ValidateTimeline(CreateEventDto dto)
         {
             if (dto.OpenTicketTime < dto.PublicTime)

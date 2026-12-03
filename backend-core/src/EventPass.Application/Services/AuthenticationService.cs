@@ -161,11 +161,12 @@ public partial class AuthenticationService : IAuthService
 
         try
         {
-            var frontendUrl = _configuration["FrontendUrl"] ?? "http://localhost:3000";
-            var resetLink = $"{frontendUrl.TrimEnd('/')}/reset-password?token={resetToken}";
+            var frontendUrl = ResolveFrontendUrl();
+            var resetLink = $"{frontendUrl}/reset-password?token={Uri.EscapeDataString(resetToken)}";
             var emailBody = $"<p>Chào <b>{user.FullName}</b>,</p>" +
                             $"<p>Bạn vừa yêu cầu khôi phục mật khẩu tài khoản EventPass. Vui lòng nhấn vào liên kết bên dưới để đặt lại mật khẩu (hiệu lực trong 15 phút):</p>" +
                             $"<p><a href='{resetLink}' style='background:#0d9488;color:#fff;padding:10px 16px;text-decoration:none;border-radius:6px;display:inline-block;'>Đặt lại mật khẩu</a></p>" +
+                            $"<p>Hoặc sao chép đường dẫn sau vào trình duyệt: <a href='{resetLink}'>{resetLink}</a></p>" +
                             $"<p>Nếu bạn không gửi yêu cầu này, vui lòng bỏ qua email.</p>";
 
             await _emailService.SendEmailAsync(user.Email, "[EventPass] Yêu cầu đặt lại mật khẩu", emailBody);
@@ -211,4 +212,16 @@ public partial class AuthenticationService : IAuthService
         return ApiResponse<bool>.Ok(true, "Đăng xuất thành công.");
     }
 
+    private string ResolveFrontendUrl()
+    {
+        var candidates = new[]
+        {
+            _configuration["FRONTEND_URL"],
+            _configuration["FrontendUrl"],
+            _configuration["App:FrontendUrl"]
+        };
+
+        var url = candidates.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
+        return string.IsNullOrWhiteSpace(url) ? "http://localhost:3000" : url.Trim().TrimEnd('/');
     }
+}
