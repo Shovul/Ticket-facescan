@@ -16,6 +16,14 @@ public class EmailService : IEmailService
 
     public async Task SendEmailAsync(string toEmail, string subject, string body)
     {
+        if (!string.IsNullOrWhiteSpace(BrevoEmailClient.GetApiKey(_configuration)))
+        {
+            var (ok, error) = await BrevoEmailClient.SendAsync(_configuration, toEmail, subject, body);
+            if (!ok)
+                throw new InvalidOperationException(error ?? "Gửi email qua Brevo thất bại.");
+            return;
+        }
+
         var smtpServer = _configuration["EmailSettings:Server"] ?? "smtp.gmail.com";
         var smtpPort = int.Parse(_configuration["EmailSettings:Port"] ?? "587");
         var senderEmail = _configuration["EmailSettings:SenderEmail"] ?? "support@eventpass.vn";

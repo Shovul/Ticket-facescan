@@ -3,6 +3,7 @@ using System.Net.Mail;
 using System.Text;
 using EventPass.Application.DTOs.Bookings;
 using EventPass.Application.Interfaces;
+using EventPass.Application.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -13,19 +14,18 @@ public class BookingEmailSender(IConfiguration configuration, ILogger<BookingEma
     // Lỗi gửi thư không làm mất hiệu lực của vé đã phát hành.
     public async Task<bool> SendAsync(BookingEmail message, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(configuration["BookingMail:Host"]) || string.IsNullOrWhiteSpace(configuration["BookingMail:From"]))
+        var hasBrevo = !string.IsNullOrWhiteSpace(BrevoEmailClient.GetApiKey(configuration));
+        var hasSmtp = !string.IsNullOrWhiteSpace(configuration["BookingMail:Host"])
+            && !string.IsNullOrWhiteSpace(configuration["BookingMail:From"]);
+
+        if (!hasBrevo && !hasSmtp)
         {
             logger.LogInformation("Chưa cấu hình gửi email cho đơn {OrderCode}.", message.OrderCode);
             return false;
         }
+
         try
         {
-            using var client = new SmtpClient(configuration["BookingMail:Host"], configuration.GetValue("BookingMail:Port", 587))
-            {
-                EnableSsl = configuration.GetValue("BookingMail:EnableSsl", true),
-                Credentials = new NetworkCredential(configuration["BookingMail:Username"], configuration["BookingMail:Password"])
-            };
-
             var frontendBase = (configuration["Frontend:BaseUrl"] ?? "https://ticket-facescan.vercel.app").TrimEnd('/');
             var myTicketsUrl = $"{frontendBase}/my-tickets";
             var localStart = message.StartTime.ToLocalTime().ToString("HH:mm dd/MM/yyyy");
@@ -77,9 +77,25 @@ public class BookingEmailSender(IConfiguration configuration, ILogger<BookingEma
                 </html>
             """;
 
+            var subject = $"[EventPass] Vé điện tử: {message.EventTitle} ({message.OrderCode})";
+
+            if (hasBrevo)
+            {
+                var (ok, error) = await BrevoEmailClient.SendAsync(configuration, message.Recipient, subject, htmlBody, ct);
+                if (!ok)
+                    logger.LogWarning("Gửi email qua Brevo thất bại cho đơn {OrderCode}: {Error}", message.OrderCode, error);
+                return ok;
+            }
+
+            using var client = new SmtpClient(configuration["BookingMail:Host"], configuration.GetValue("BookingMail:Port", 587))
+            {
+                EnableSsl = configuration.GetValue("BookingMail:EnableSsl", true),
+                Credentials = new NetworkCredential(configuration["BookingMail:Username"], configuration["BookingMail:Password"])
+            };
+
             using var mail = new MailMessage(configuration["BookingMail:From"]!, message.Recipient)
             {
-                Subject = $"[EventPass] Vé điện tử: {message.EventTitle} ({message.OrderCode})",
+                Subject = subject,
                 Body = htmlBody,
                 IsBodyHtml = true,
                 BodyEncoding = Encoding.UTF8,
