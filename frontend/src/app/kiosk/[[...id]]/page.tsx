@@ -209,7 +209,7 @@ export default function KioskPage( { params }: KioskPageProps) {
   }, [playSound]);
 
   // 6. Mở khóa kích hoạt Kiosk bằng X-Kiosk-Secret-Key thực tế từ DB (BR03 / BR05)
-  const handleUnlockKiosk = async (code: string): Promise<boolean> => {
+  const handleUnlockKiosk = async (code: string): Promise<boolean | string> => {
     try {
       const res = await fetch(`${API_BASE_URL}/api/v1/kiosk/verify-token`, {
         method: "POST",
@@ -238,8 +238,9 @@ export default function KioskPage( { params }: KioskPageProps) {
         connectSignalR();
         return true;
       } else {
+        const errData = await res.json().catch(() => null);
         playSound("error");
-        return false;
+        return errData?.message || false;
       }
     } catch (err) {
       console.warn("Lỗi kết nối khi xác thực token trạm Kiosk:", err);
@@ -300,16 +301,48 @@ export default function KioskPage( { params }: KioskPageProps) {
 
     // Trường hợp Offline (Đối soát tức thì qua IndexedDB < 10ms)
     try {
-      const localTicket = await getOfflineTicket(code);
+      let offlineCode = code;
+      if (code.startsWith("EP2|")) {
+        const parts = code.split("|");
+        const parsedTicketCode = parts[1]?.trim() || "";
+        const qrWindow = Number(parts[2]);
+        const sig = parts[3]?.trim() || "";
+        if (!parsedTicketCode || !Number.isFinite(qrWindow) || !sig) {
+          triggerResultDisplay({
+            success: false,
+            statusCode: "QR_INVALID",
+            message: "Mã QR động không đúng định dạng!",
+            borderColor: "#EF4444",
+            ticketCode: parsedTicketCode || code,
+          });
+          return;
+        }
+        const nowSec = Math.floor(Date.now() / 1000);
+        const qrStartSec = qrWindow * 30;
+        const qrEndSec = (qrWindow + 1) * 30;
+        if (nowSec < qrStartSec - 3 || nowSec > qrEndSec + 3) {
+          triggerResultDisplay({
+            success: false,
+            statusCode: "QR_EXPIRED",
+            message: "Mã QR động đã hết hạn (quá 30 giây). Vui lòng dùng mã QR mới nhất trên ứng dụng!",
+            borderColor: "#EF4444",
+            ticketCode: parsedTicketCode,
+          });
+          return;
+        }
+        offlineCode = parsedTicketCode;
+      }
+
+      const localTicket = await getOfflineTicket(offlineCode);
       const nowIso = new Date().toISOString();
 
       if (!localTicket) {
         triggerResultDisplay({
           success: false,
           statusCode: "NOT_FOUND",
-          message: `Mã vé '${code}' không tồn tại trong danh sách sự kiện (Đối soát ngoại tuyến).`,
+          message: `Mã vé '${offlineCode}' không tồn tại trong danh sách sự kiện (Đối soát ngoại tuyến).`,
           borderColor: "#EF4444",
-          ticketCode: code,
+          ticketCode: offlineCode,
         });
         return;
       }
@@ -327,9 +360,9 @@ export default function KioskPage( { params }: KioskPageProps) {
         return;
       }
 
-      await markTicketCheckedInLocally(code, nowIso);
+      await markTicketCheckedInLocally(offlineCode, nowIso);
       await addOfflineLog({
-        ticketCode: code,
+        ticketCode: offlineCode,
         capturedAt: nowIso,
         checkinMethod: "QR_CODE_OFFLINE",
         notes: "Điểm danh ngoại tuyến tại trạm Kiosk qua Camera QR",

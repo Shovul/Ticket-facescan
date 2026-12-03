@@ -641,6 +641,19 @@ public class KioskService : IKioskService
             };
         }
 
+        var eventGuardError = ValidateKioskEventActive(kiosk.Event);
+        if (eventGuardError != null)
+        {
+            _logger.LogWarning("⛔ Từ chối mở Kiosk '{KioskName}' cho sự kiện {EventId}: {Reason}", kiosk.Name, kiosk.EventId, eventGuardError);
+            return new VerifyKioskTokenResponse
+            {
+                Success = false,
+                EventId = kiosk.EventId,
+                EventTitle = kiosk.Event?.Title,
+                Message = eventGuardError
+            };
+        }
+
         _logger.LogInformation("✅ Kích hoạt thành công trạm Kiosk '{KioskName}' (ID: {KioskId}) cho sự kiện {EventId}", kiosk.Name, kiosk.Id, kiosk.EventId);
         return new VerifyKioskTokenResponse
         {
@@ -651,5 +664,23 @@ public class KioskService : IKioskService
             EventTitle = kiosk.Event?.Title,
             Message = $"Xác thực trạm '{kiosk.Name}' thành công."
         };
+    }
+
+    private static string? ValidateKioskEventActive(Event? ev)
+    {
+        if (ev == null)
+            return "Không tìm thấy sự kiện tương ứng với trạm Kiosk.";
+
+        var now = DateTime.UtcNow;
+        if (ev.Status == EventStatus.Cancelled)
+            return "Sự kiện đã bị hủy, không thể mở trạm Kiosk.";
+        if (ev.Status == EventStatus.Ended || ev.EndTime <= now)
+            return "Sự kiện đã kết thúc, trạm Kiosk đã đóng.";
+
+        var kioskOpenTime = ev.OpenKioskTime ?? ev.StartTime;
+        if (ev.Status != EventStatus.Ongoing && kioskOpenTime > now)
+            return "Sự kiện chưa diễn ra hoặc chưa đến giờ mở cổng Kiosk.";
+
+        return null;
     }
 }

@@ -1,23 +1,28 @@
 import React, { useState } from "react";
 
 interface KioskLockModalProps {
-  onUnlock: (code: string) => Promise<boolean>;
+  onUnlock: (code: string) => Promise<boolean | string>;
 }
 
 export const KioskLockModal: React.FC<KioskLockModalProps> = ({ onUnlock }) => {
-  const [lockCode, setLockCode] = useState("stk_live_76b");
-  const [hasError, setHasError] = useState(false);
+  const [lockCode, setLockCode] = useState("stk_live_2b1");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!lockCode.trim()) return;
     setIsLoading(true);
-    const success = await onUnlock(lockCode.trim());
+    setErrorMessage(null);
+    const result = await onUnlock(lockCode.trim());
     setIsLoading(false);
-    if (!success) {
-      setHasError(true);
-      setTimeout(() => setHasError(false), 2500);
+    if (result !== true) {
+      setErrorMessage(
+        typeof result === "string" && result.trim()
+          ? result
+          : "Mã bảo mật không chính xác hoặc trạm chưa được cấp phép trong cơ sở dữ liệu!"
+      );
+      setTimeout(() => setErrorMessage(null), 4000);
     }
   };
 
@@ -42,11 +47,11 @@ export const KioskLockModal: React.FC<KioskLockModalProps> = ({ onUnlock }) => {
             onChange={(e) => setLockCode(e.target.value)}
             placeholder="Nhập X-Kiosk-Secret-Key..."
             autoFocus
-            className={`auth-input-field ${hasError ? "error" : ""}`}
+            className={`auth-input-field ${errorMessage ? "error" : ""}`}
           />
-          {hasError && (
+          {errorMessage && (
             <p style={{ color: "#EF4444", fontSize: "12px", marginTop: "4px", marginBottom: "4px" }}>
-              Mã bảo mật không chính xác hoặc trạm chưa được cấp phép trong cơ sở dữ liệu!
+              {errorMessage}
             </p>
           )}
           <button type="submit" disabled={isLoading} className="btn-auth-action">
@@ -73,6 +78,13 @@ export const KioskLockModal: React.FC<KioskLockModalProps> = ({ onUnlock }) => {
               title="Bấm để điền mã Kiosk sự kiện 2"
             >
               stk_live_716 (Sự kiện 2 - TechDay)
+            </span>
+            <span
+              style={{ cursor: "pointer", background: "#011522", padding: "3px 8px", borderRadius: "4px", color: "var(--color-mint)", border: "1px solid var(--border-color)" }}
+              onClick={() => setLockCode("stk_live_2b1")}
+              title="Bấm để điền mã Kiosk sự kiện 7"
+            >
+              stk_live_2b1 (Sự kiện 7 - E-Sports)
             </span>
           </div>
         </div>

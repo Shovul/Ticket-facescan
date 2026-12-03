@@ -18,6 +18,16 @@ export const useDashboard = () => {
 
   const kioskHubRef = useRef<HubConnection | null>(null);
   const transactionHubRef = useRef<HubConnection | null>(null);
+  const attendeesRef = useRef<Attendee[]>([]);
+  const totalAttendeesRef = useRef(0);
+
+  useEffect(() => {
+    attendeesRef.current = attendees;
+  }, [attendees]);
+
+  useEffect(() => {
+    totalAttendeesRef.current = totalAttendees;
+  }, [totalAttendees]);
 
   useEffect(() => {
     const fetchEvents = async () => {
@@ -74,26 +84,71 @@ export const useDashboard = () => {
       .withAutomaticReconnect()
       .build();
 
-    kioskConn.on('ReceiveCheckinUpdate', (newLog: Attendee) => {
+    kioskConn.on('ReceiveCheckinUpdate', (payload: any) => {
+      if (!payload) return;
+
+      const action = payload.action || payload.Action;
+      if (action === 'OFFLINE_SYNC_COMPLETED') {
+        void fetchDashboardData();
+        return;
+      }
+
+      const isSuccess =
+        payload.success === true ||
+        payload.Success === true ||
+        payload.statusCode === 'SUCCESS' ||
+        payload.StatusCode === 'SUCCESS';
+      const ticketCode: string | undefined = payload.ticketCode || payload.TicketCode;
+      if (!isSuccess || !ticketCode) {
+        return;
+      }
+
+      const existing = attendeesRef.current.find(a => a.ticketCode === ticketCode);
+      const wasAlreadyCheckedIn = Boolean(
+        existing && (existing.status === 'CheckedIn' || existing.checkedInAt != null)
+      );
+      const hadFaceBefore = Boolean(existing && (existing.hasFaceScan || existing.attendeeFaceData));
+      const checkedInAt = payload.checkedInAt || payload.CheckedInAt || new Date().toISOString();
+      const hasFaceNow = Boolean(
+        payload.hasFaceScan ?? payload.attendeeFaceData ?? existing?.hasFaceScan ?? true
+      );
+
       setAttendees(prev => {
-        const existingIdx = prev.findIndex(a => a.ticketCode === newLog.ticketCode);
+        const existingIdx = prev.findIndex(a => a.ticketCode === ticketCode);
         if (existingIdx >= 0) {
           const updated = [...prev];
-          updated[existingIdx] = { 
-            ...updated[existingIdx], 
-            status: 'CheckedIn', 
-            checkedInAt: newLog.checkedInAt,
-            hasFaceScan: newLog.hasFaceScan ?? true,
-            attendeeFaceData: newLog.attendeeFaceData ?? updated[existingIdx].attendeeFaceData
+          updated[existingIdx] = {
+            ...updated[existingIdx],
+            status: 'CheckedIn',
+            checkedInAt,
+            hasFaceScan: hasFaceNow,
+            attendeeFaceData: payload.attendeeFaceData ?? updated[existingIdx].attendeeFaceData,
           };
           return updated;
         }
-        return [newLog, ...prev];
+        return [
+          {
+            ...payload,
+            ticketCode,
+            status: 'CheckedIn',
+            checkedInAt,
+            hasFaceScan: hasFaceNow,
+          } as Attendee,
+          ...prev,
+        ];
       });
 
-      setCheckedInCount(prev => prev + 1);
-      if (newLog.hasFaceScan) {
-        setFaceScannedCount(prev => prev + 1);
+      if (!wasAlreadyCheckedIn) {
+        setCheckedInCount(prev => {
+          const next = prev + 1;
+          return totalAttendeesRef.current > 0 ? Math.min(next, totalAttendeesRef.current) : next;
+        });
+      }
+      if (!hadFaceBefore && hasFaceNow) {
+        setFaceScannedCount(prev => {
+          const next = prev + 1;
+          return totalAttendeesRef.current > 0 ? Math.min(next, totalAttendeesRef.current) : next;
+        });
       }
     });
 

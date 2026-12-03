@@ -55,8 +55,11 @@ public class DynamicQrService(IConfiguration configuration) : IDynamicQrService
             return false;
         }
 
-        var currentWindow = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / WindowSeconds;
-        if (Math.Abs(currentWindow - qrWindow) > 1)
+        var nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var qrStartSec = qrWindow * WindowSeconds;
+        var qrEndSec = (qrWindow + 1) * WindowSeconds;
+        // Chỉ châm chước 3 giây trễ mạng quanh mốc đổi mã 30s; quá hạn sẽ báo QR_EXPIRED ngay
+        if (nowSec < qrStartSec - 3 || nowSec > qrEndSec + 3)
         {
             errorCode = "QR_EXPIRED";
             errorMessage = "Mã QR động đã hết hạn (quá 30 giây). Vui lòng dùng mã QR mới nhất trên ứng dụng!";
