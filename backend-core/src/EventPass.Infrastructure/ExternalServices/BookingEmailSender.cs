@@ -38,8 +38,8 @@ public class BookingEmailSender(IConfiguration configuration, ILogger<BookingEma
                       <div style="font-size:12px;font-weight:700;color:#0f766e;text-transform:uppercase;margin-bottom:4px;">{WebUtility.HtmlEncode(t.TicketTypeName)}</div>
                       <div style="font-size:16px;font-weight:700;color:#0f172a;margin-bottom:6px;">{WebUtility.HtmlEncode(t.AttendeeName)}</div>
                       <div style="font-size:13px;color:#475569;">
-                        <strong>Mã định danh vé:</strong>
-                        <code style="background:#e2e8f0;padding:2px 6px;border-radius:4px;color:#0f172a;">{WebUtility.HtmlEncode(t.TicketCode)}</code>
+                        <strong>Mã định danh vé (đã che bảo mật):</strong>
+                        <code style="background:#e2e8f0;padding:2px 6px;border-radius:4px;color:#0f172a;">{WebUtility.HtmlEncode(MaskTicketCode(t.TicketCode))}</code>
                       </div>
                     </div>
                 """);
@@ -69,7 +69,7 @@ public class BookingEmailSender(IConfiguration configuration, ILogger<BookingEma
                       <p style="margin:12px 0 0 0;font-size:12.5px;color:#64748b;line-height:1.5;">
                         • Vui lòng hoàn tất Face ID để đi qua làn Kiosk nhận diện khuôn mặt siêu tốc (&lt; 1s).<br/>
                         • Hệ thống chỉ chấp nhận <strong>mã QR động 30s</strong> hiển thị trực tiếp trên Thẻ Vé Điện Tử (chống chụp màn hình).<br/>
-                        • Nếu cần hỗ trợ đặc biệt, vui lòng xuất trình mã vé <code>PASS...</code> tại quầy hỗ trợ Admin để đối soát ảnh gốc.
+                        • Để bảo mật, mã vé trong email được che một phần; vui lòng đăng nhập để xem mã đầy đủ hoặc xuất trình tại quầy hỗ trợ Admin kèm đối chiếu ảnh gốc.
                       </p>
                     </div>
                   </div>
@@ -102,5 +102,14 @@ public class BookingEmailSender(IConfiguration configuration, ILogger<BookingEma
             logger.LogWarning(ex, "Không gửi được email đơn {OrderCode}.", message.OrderCode);
             return false;
         }
+    }
+
+    private static string MaskTicketCode(string? ticketCode)
+    {
+        if (string.IsNullOrWhiteSpace(ticketCode)) return string.Empty;
+        var code = ticketCode.Trim();
+        if (code.Length <= 9) return code;
+        var prefix = code.StartsWith("PASS", StringComparison.OrdinalIgnoreCase) ? code[..4] : code[..2];
+        return $"{prefix}****{code[^5..]}";
     }
 }

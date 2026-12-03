@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, Upload, RefreshCw, Check, AlertCircle, X, ShieldCheck, UserCheck } from "lucide-react";
 import { customerApi } from "../../services/customerApi";
+import { startCameraStreamRef, stopCameraStreamRef } from "../../services/cameraStream";
 import { CustomerTicket } from "../../types/customer";
 import { useNotification } from "../shared/NotificationProvider";
 
@@ -29,6 +30,7 @@ export default function TicketFaceModal({ ticket, onClose, onSuccess }: TicketFa
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const cameraRequestIdRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const isUpdate = ticket.hasFaceId;
@@ -55,15 +57,7 @@ export default function TicketFaceModal({ ticket, onClose, onSuccess }: TicketFa
     setCameraError(null);
     setIsCameraActive(true);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
-        audio: false,
-      });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
+      await startCameraStreamRef(streamRef, videoRef, cameraRequestIdRef);
     } catch (err: any) {
       console.error("Camera access error:", err);
       setIsCameraActive(false);
@@ -72,10 +66,7 @@ export default function TicketFaceModal({ ticket, onClose, onSuccess }: TicketFa
   }
 
   function stopCamera() {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
+    stopCameraStreamRef(streamRef, cameraRequestIdRef, videoRef);
     setIsCameraActive(false);
   }
 

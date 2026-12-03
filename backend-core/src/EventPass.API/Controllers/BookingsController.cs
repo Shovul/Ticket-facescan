@@ -70,6 +70,10 @@ public class BookingsController(
     public Task<IActionResult> UseProfileFace(string code, int itemId, [FromBody] AttendeeRequest? attendee, CancellationToken ct) =>
         Handle(() => service.UseProfileFaceAsync(UserId, code, itemId, attendee, ct));
 
+    [HttpPost("{code}/items/{itemId:int}/send-email")]
+    public Task<IActionResult> SendItemEmail(string code, int itemId, [FromBody] AttendeeRequest? attendee, CancellationToken ct) =>
+        Handle(() => service.SendItemEmailAsync(UserId, code, itemId, attendee, ct));
+
     [HttpPost("{code}/confirm-free")]
     public Task<IActionResult> Confirm(string code, CancellationToken ct) => Handle(() => service.ConfirmFreeAsync(UserId, code, ct));
 
@@ -164,6 +168,13 @@ public class BookingsController(
     {
         Response.Headers.CacheControl = "no-store";
         return Handle(() => service.GetPassAsync(UserId, code, itemId, ct));
+    }
+
+    [HttpGet("{code}/items/{itemId:int}/qr")]
+    public Task<IActionResult> DynamicQr(string code, int itemId, CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return Handle(() => service.GetDynamicQrAsync(UserId, code, itemId, ct));
     }
 
     [HttpPost("{code}/cancel/{part}")]

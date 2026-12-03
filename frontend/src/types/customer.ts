@@ -42,7 +42,8 @@ export interface Booking {
 export interface CustomerTicket {
   orderCode: string; itemId: number; eventTitle: string; location: string; startTime: string; endTime: string;
   gate: string; ticketTypeName: string; price: number; ticketCode: string; qrCodeUrl: string;
-  attendeeName?: string; hasFaceId: boolean; status: string; checkedInAt?: string;
+  attendeeName?: string; attendeeEmail?: string; attendeePhone?: string;
+  hasFaceId: boolean; status: string; checkedInAt?: string;
   ticketId?: number; attendeeFaceUrl?: string;
 }
 export interface CustomerTickets {
@@ -50,6 +51,7 @@ export interface CustomerTickets {
   allCount: number; freeCount: number; paidCount: number; missingFaceCount: number; serverTime: string;
 }
 export interface DigitalPass { ticket: CustomerTicket; faceImage?: string; }
+export interface DynamicQrPayload { payload: string; secondsLeft: number; windowIndex: number; serverTime: string; }
 export interface ClaimLink { token: string; expiresAt: string; }
 export interface ClaimTicket {
   eventTitle: string;
@@ -63,4 +65,6 @@ export interface ClaimTicket {
   startTime?: string;
   endTime?: string;
   faceImage?: string;
+  dynamicQrPayload?: string;
+  dynamicQrSecondsLeft?: number;
 }

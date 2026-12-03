@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { userApi, UserProfileData } from '../../../services/userApi';
+import { startCameraStreamRef, stopCameraStreamRef } from '../../../services/cameraStream';
 import { useCustomerHeaderKind } from '../../../components/customer/CustomerHeader';
 import { useNotification } from '../../../components/shared/NotificationProvider';
 
@@ -30,6 +31,7 @@ export default function ProfilePage() {
   // Refs for camera stream
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const cameraRequestIdRef = useRef(0);
 
   // Password fields (Phần của bạn bạn làm)
   const [showPasswordSection, setShowPasswordSection] = useState(false);
@@ -94,10 +96,7 @@ export default function ProfilePage() {
 
   // Cleanup camera stream
   const stopCameraStream = () => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
+    stopCameraStreamRef(streamRef, cameraRequestIdRef, videoRef);
     setIsCameraActive(false);
   };
 
@@ -133,13 +132,7 @@ export default function ProfilePage() {
         audio: false,
       };
 
-      const stream = await navigator.mediaDevices.getUserMedia(constraints);
-      streamRef.current = stream;
-
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
+      await startCameraStreamRef(streamRef, videoRef, cameraRequestIdRef, constraints);
     } catch (err: any) {
       console.error('Lỗi truy cập camera:', err);
       setIsCameraActive(false);

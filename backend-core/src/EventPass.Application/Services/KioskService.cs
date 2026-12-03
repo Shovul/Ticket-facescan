@@ -15,6 +15,7 @@ public class KioskService : IKioskService
     private readonly ICheckinLogRepository _checkinLogRepo;
     private readonly IKioskRepository _kioskRepo;
     private readonly IKioskNotificationService _notificationService;
+    private readonly IDynamicQrService _dynamicQrService;
     private readonly ILogger<KioskService> _logger;
 
     // Ngưỡng Cosine Distance cho Facenet512: d <= 0.35 xem như cùng một người (tương đồng >= 65%)
@@ -26,6 +27,7 @@ public class KioskService : IKioskService
         ICheckinLogRepository checkinLogRepo,
         IKioskRepository kioskRepo,
         IKioskNotificationService notificationService,
+        IDynamicQrService dynamicQrService,
         ILogger<KioskService> logger)
     {
         _aiServiceClient = aiServiceClient;
@@ -33,6 +35,7 @@ public class KioskService : IKioskService
         _checkinLogRepo = checkinLogRepo;
         _kioskRepo = kioskRepo;
         _notificationService = notificationService;
+        _dynamicQrService = dynamicQrService;
         _logger = logger;
     }
 
@@ -291,7 +294,31 @@ public class KioskService : IKioskService
         CancellationToken cancellationToken = default)
     {
         var sw = Stopwatch.StartNew();
-        var code = (ticketCode ?? string.Empty).Trim();
+        if (!_dynamicQrService.TryVerify(ticketCode, out var verifiedCode, out var qrErrorCode, out var qrErrorMessage))
+        {
+            sw.Stop();
+            await _checkinLogRepo.AddLogAsync(new CheckinLog
+            {
+                EventId = eventId,
+                KioskName = kioskName,
+                Status = qrErrorCode,
+                Notes = $"[QR động] {qrErrorMessage} (Code: {verifiedCode})"
+            }, cancellationToken: cancellationToken);
+
+            var qrErrorResponse = new KioskCheckinResponse
+            {
+                Success = false,
+                StatusCode = qrErrorCode,
+                Message = qrErrorMessage,
+                BorderColor = "#EF4444",
+                TicketCode = verifiedCode,
+                TotalLatencyMs = sw.Elapsed.TotalMilliseconds
+            };
+            await _notificationService.NotifyCheckinAsync(eventId, qrErrorResponse);
+            return qrErrorResponse;
+        }
+
+        var code = verifiedCode;
 
         var ticket = await _ticketDetailRepo.GetByTicketCodeAsync(eventId, code, cancellationToken: cancellationToken);
         if (ticket == null)

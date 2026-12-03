@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Clock3, Ticket, UserRound, X, CheckCircle2 } from "lucide-react";
+import { Clock3, Ticket, UserRound, X, CheckCircle2, Mail } from "lucide-react";
 import { customerApi, customerToken, eventSchedule, money } from "../../../services/customerApi";
 import { Booking, CustomerTicket, CustomerTickets, DigitalPass } from "../../../types/customer";
 import { useCustomerHeaderKind } from "../../../components/customer/CustomerHeader";
@@ -17,6 +17,13 @@ type CancelRequest = { order: Booking; part?: "free" | "paid" };
 const ticketStatus = (ticket: CustomerTicket) => ticket.status === "checkedin" ? "Đã vào cổng"
   : ticket.status === "cancelled" ? "Sự kiện hoặc vé đã hủy" : ticket.status === "expired" ? "Đã hết hạn"
     : ticket.hasFaceId ? "Sẵn sàng vào cổng" : "Cần nạp Face ID";
+
+const hasCompleteAttendeeInfo = (ticket: CustomerTicket) => {
+  const name = ticket.attendeeName?.trim() || "";
+  const email = ticket.attendeeEmail?.trim() || "";
+  const phone = ticket.attendeePhone?.trim() || "";
+  return name.length >= 2 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && /^\d{10}$/.test(phone);
+};
 
 export default function MyTicketsPage() {
   useCustomerHeaderKind("tickets");
@@ -116,6 +123,16 @@ export default function MyTicketsPage() {
         window.prompt("Sao chép liên kết nhận vé gửi cho bạn bè:", url);
         notify("Đã tạo liên kết nhận vé mới.");
       }
+    } catch (issue) { notify((issue as Error).message, "error"); }
+    finally { busy.current = false; setPending(false); }
+  }
+
+  async function resendTicketEmail(ticket: CustomerTicket) {
+    if (busy.current) return;
+    busy.current = true; setPending(true);
+    try {
+      await customerApi.sendItemEmail(ticket.orderCode, ticket.itemId);
+      notify(`Đã gửi lại email vé đến ${ticket.attendeeEmail}.`);
     } catch (issue) { notify((issue as Error).message, "error"); }
     finally { busy.current = false; setPending(false); }
   }
@@ -252,6 +269,18 @@ export default function MyTicketsPage() {
                   Gửi link
                 </button>
               )}
+              {hasCompleteAttendeeInfo(ticket) && (
+                <button
+                  type="button"
+                  className="btn-ticket-sub"
+                  disabled={pending}
+                  onClick={() => { void resendTicketEmail(ticket); }}
+                  style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}
+                >
+                  <Mail size={14} />
+                  Gửi lại email
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -319,7 +348,7 @@ export default function MyTicketsPage() {
           </div>
         </div>
         <div className="pass-qr-box">
-          <DynamicTicketQr ticketCode={pass.ticket.ticketCode} size={150} showCode />
+          <DynamicTicketQr orderCode={pass.ticket.orderCode} itemId={pass.ticket.itemId} ticketCode={pass.ticket.ticketCode} size={150} showCode />
         </div>
         <p>Bước vào làn Kiosk nhận diện khi đã hoàn tất Face ID. Mã QR dùng để đối soát dự phòng.</p>
       </div>

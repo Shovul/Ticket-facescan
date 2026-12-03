@@ -1,4 +1,4 @@
-import { Booking, CustomerSummary, PublicEvent, PublicEventPage, CustomerTickets, DigitalPass, ClaimLink, ClaimTicket } from "../types/customer";
+import { Booking, CustomerSummary, PublicEvent, PublicEventPage, CustomerTickets, DigitalPass, DynamicQrPayload, ClaimLink, ClaimTicket } from "../types/customer";
 import axios from "axios";
 
 const base = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/$/, "").replace(/\/api\/v1$/, "");
@@ -102,12 +102,19 @@ export const customerApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(attendee || {})
     }, true),
+  sendItemEmail: (code: string, id: number, attendee?: { name: string; email: string; phone: string }) =>
+    request<Booking>(`/bookings/${encodeURIComponent(code)}/items/${id}/send-email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(attendee ?? null)
+    }, true),
   confirmFree: (code: string) => request<Booking>(`/bookings/${encodeURIComponent(code)}/confirm-free`, { method: "POST" }, true),
   // Xác nhận thanh toán đơn hàng (hỗ trợ kiểm thử trực tiếp)
   confirmPayment: (code: string) => request<Booking>(`/bookings/${encodeURIComponent(code)}/confirm-payment`, { method: "POST" }, true),
   tickets: (page: number, filter: string, signal?: AbortSignal) => request<CustomerTickets>(
     `/bookings/my-tickets?${new URLSearchParams({ page: String(page), filter })}`, { signal }, true),
   pass: (code: string, id: number) => request<DigitalPass>(`/bookings/${encodeURIComponent(code)}/items/${id}/pass`, {}, true),
+  dynamicQr: (code: string, id: number) => request<DynamicQrPayload>(`/bookings/${encodeURIComponent(code)}/items/${id}/qr`, {}, true),
   cancelPart: (code: string, part: "free" | "paid") => request<Booking>(`/bookings/${encodeURIComponent(code)}/cancel/${part}`, { method: "POST" }, true),
   claimLink: (code: string, id: number) => request<ClaimLink>(`/bookings/${encodeURIComponent(code)}/items/${id}/claim-link`, { method: "POST" }, true),
   updateTicketFace: (

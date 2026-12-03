@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Camera, CheckCircle2, Clock3, RefreshCw, ShieldCheck, Ticket, Upload, UserRound, MapPin, Calendar, Check, AlertCircle } from "lucide-react";
 import { customerApi, eventSchedule, eventTime } from "../../../services/customerApi";
+import { startCameraStreamRef, stopCameraStreamRef } from "../../../services/cameraStream";
 import { ClaimTicket } from "../../../types/customer";
 import { useNotification } from "../../../components/shared/NotificationProvider";
 import DynamicTicketQr from "../../../components/shared/DynamicTicketQr";
@@ -31,6 +32,7 @@ export default function ClaimPage() {
   const busy = useRef(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const cameraRequestIdRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const notify = useNotification();
 
@@ -76,14 +78,8 @@ export default function ClaimPage() {
     setIsCameraReady(false);
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
-        audio: false,
-      });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
+      const started = await startCameraStreamRef(streamRef, videoRef, cameraRequestIdRef);
+      if (started) {
         setIsCameraReady(true);
       }
     } catch (err: any) {
@@ -96,13 +92,7 @@ export default function ClaimPage() {
   }
 
   function stopCamera() {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
+    stopCameraStreamRef(streamRef, cameraRequestIdRef, videoRef);
     setIsCameraLoading(false);
     setIsCameraReady(false);
   }
@@ -324,7 +314,13 @@ export default function ClaimPage() {
 
                 {issuedTicket.ticketCode && (
                   <div className="claim-pass-qr-wrap">
-                    <DynamicTicketQr ticketCode={issuedTicket.ticketCode} size={140} showCode />
+                    <DynamicTicketQr
+                      ticketCode={issuedTicket.ticketCode}
+                      initialPayload={issuedTicket.dynamicQrPayload}
+                      initialSecondsLeft={issuedTicket.dynamicQrSecondsLeft}
+                      size={140}
+                      showCode
+                    />
                   </div>
                 )}
 

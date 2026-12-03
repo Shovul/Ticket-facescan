@@ -10,10 +10,12 @@ public interface IBookingService
     Task<BookingDto> UpdateAttendeeAsync(int userId, string code, int itemId, AttendeeRequest request, CancellationToken ct);
     Task<BookingDto> UploadFaceAsync(int userId, string code, int itemId, AttendeeRequest attendee, byte[] image, string contentType, CancellationToken ct);
     Task<BookingDto> UseProfileFaceAsync(int userId, string code, int itemId, AttendeeRequest? attendee, CancellationToken ct);
+    Task<BookingDto> SendItemEmailAsync(int userId, string code, int itemId, AttendeeRequest? attendee, CancellationToken ct);
     Task<BookingDto> ConfirmFreeAsync(int userId, string code, CancellationToken ct);
     Task<BookingDto> CancelAsync(int userId, string code, CancellationToken ct);
     Task<CustomerTicketsDto> GetTicketsAsync(int userId, int page, string filter, CancellationToken ct);
     Task<DigitalPassDto> GetPassAsync(int userId, string code, int itemId, CancellationToken ct);
+    Task<DynamicQrPayload> GetDynamicQrAsync(int userId, string code, int itemId, CancellationToken ct);
     Task<BookingDto> CancelPartAsync(int userId, string code, string part, CancellationToken ct);
     Task<ClaimLinkDto> CreateClaimAsync(int userId, string code, int itemId, CancellationToken ct);
     Task<ClaimTicketDto> GetClaimAsync(string token, CancellationToken ct);

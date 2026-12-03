@@ -1,70 +1,110 @@
 "use client";
 
-import { useEffect, useState } from "react";
-
-// Sinh chữ ký động theo chu kỳ 30 giây cho mã QR Thẻ Vé Điện Tử (EP2)
-export function computeQrToken(ticketCode: string, windowIdx: number): string {
-  const input = `${ticketCode}|${windowIdx}|EventPassDynamicQR`;
-  let h1 = 0x811c9dc5;
-  let h2 = 0x9e3779b9;
-  for (let i = 0; i < input.length; i++) {
-    const c = input.charCodeAt(i);
-    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
-    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
-  }
-  return h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0");
-}
-
-export function getDynamicPassQr(ticketCode: string, size = 160) {
-  const nowSec = Math.floor(Date.now() / 1000);
-  const windowIdx = Math.floor(nowSec / 30);
-  const secondsLeft = 30 - (nowSec % 30);
-  const token = computeQrToken(ticketCode, windowIdx);
-  const payload = `EP2|${ticketCode}|${windowIdx}|${token}`;
-  return {
-    qrUrl: `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(payload)}`,
-    secondsLeft,
-    token,
-    windowIdx,
-  };
-}
-
-export function verifyDynamicQrToken(ticketCode: string, windowIdx: number, token: string): boolean {
-  return computeQrToken(ticketCode, windowIdx) === token;
-}
+import { useCallback, useEffect, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
+import { customerApi } from "../../services/customerApi";
 
 export default function DynamicTicketQr({
+  orderCode,
+  itemId,
   ticketCode,
+  initialPayload,
+  initialSecondsLeft = 30,
   size = 150,
   className = "",
   showCode = false,
 }: {
+  orderCode?: string;
+  itemId?: number;
   ticketCode: string;
+  initialPayload?: string;
+  initialSecondsLeft?: number;
   size?: number;
   className?: string;
   showCode?: boolean;
 }) {
-  const [, setTick] = useState(0);
+  const [payload, setPayload] = useState<string>(initialPayload || "");
+  const [secondsLeft, setSecondsLeft] = useState<number>(initialSecondsLeft);
+  const [error, setError] = useState<string>("");
+
+  const canRefreshFromServer = Boolean(orderCode && itemId);
+
+  const fetchQr = useCallback(async () => {
+    if (!orderCode || !itemId) return;
+    try {
+      const res = await customerApi.dynamicQr(orderCode, itemId);
+      setPayload(res.payload);
+      setSecondsLeft(res.secondsLeft > 0 ? res.secondsLeft : 30);
+      setError("");
+    } catch {
+      setError("Không thể tải mã QR động.");
+    }
+  }, [orderCode, itemId]);
 
   useEffect(() => {
-    const id = setInterval(() => setTick((v) => v + 1), 1000);
-    return () => clearInterval(id);
-  }, []);
+    if (canRefreshFromServer) {
+      void fetchQr();
+    } else if (initialPayload) {
+      setPayload(initialPayload);
+      setSecondsLeft(initialSecondsLeft > 0 ? initialSecondsLeft : 30);
+    }
+  }, [canRefreshFromServer, fetchQr, initialPayload, initialSecondsLeft]);
 
-  const dynQr = getDynamicPassQr(ticketCode, size);
+  useEffect(() => {
+    const id = setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          if (canRefreshFromServer) {
+            void fetchQr();
+            return 30;
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [canRefreshFromServer, fetchQr]);
 
   return (
     <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center" }}>
-      <img
-        className={className}
-        src={dynQr.qrUrl}
-        width={size}
-        height={size}
-        alt={`QR động vé ${ticketCode}`}
-      />
+      {payload ? (
+        <div
+          className={className}
+          style={{
+            background: "#ffffff",
+            padding: "8px",
+            borderRadius: "8px",
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <QRCodeSVG value={payload} size={size} level="M" />
+        </div>
+      ) : (
+        <div
+          style={{
+            width: `${size}px`,
+            height: `${size}px`,
+            display: "grid",
+            placeItems: "center",
+            background: "#f1f5f9",
+            borderRadius: "8px",
+            fontSize: "12px",
+            color: "#64748b",
+            textAlign: "center",
+            padding: "8px",
+          }}
+        >
+          {error || "Đang tạo QR bảo mật…"}
+        </div>
+      )}
       {showCode && <code style={{ marginTop: "6px" }}>{ticketCode}</code>}
       <div style={{ marginTop: "6px", fontSize: "12px", fontWeight: 600, color: "#0f766e" }}>
-        🔄 QR động tự đổi sau {dynQr.secondsLeft}s
+        {secondsLeft > 0
+          ? `🔄 QR động tự đổi sau ${secondsLeft}s`
+          : "Mã QR đã hết hiệu lực 30s — vui lòng đăng nhập để làm mới"}
       </div>
       <div
         style={{
@@ -78,7 +118,7 @@ export default function DynamicTicketQr({
       >
         <div
           style={{
-            width: `${(dynQr.secondsLeft / 30) * 100}%`,
+            width: `${(Math.max(0, secondsLeft) / 30) * 100}%`,
             height: "100%",
             background: "#0f766e",
             transition: "width 0.9s linear",

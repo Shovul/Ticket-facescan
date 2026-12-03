@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, CheckCircle2, Clock3, Copy, Upload, Ticket, UserRound, X, Link2, CreditCard, ChevronRight, Camera, ShieldCheck } from "lucide-react";
+import { Check, CheckCircle2, Clock3, Copy, Upload, Ticket, UserRound, X, Link2, CreditCard, ChevronRight, Camera, ShieldCheck, Mail } from "lucide-react";
 import { customerApi, CustomerApiError, eventTime, money } from "../../services/customerApi";
+import { startCameraStreamRef, stopCameraStreamRef } from "../../services/cameraStream";
 import { userApi, UserProfileData } from "../../services/userApi";
 import { Booking, BookingItem, PublicEvent } from "../../types/customer";
 import EventInfoPanel from "./EventInfoPanel";
@@ -20,6 +21,7 @@ export function AttendeeForm({
   claim,
   useProfile,
   updateAttendee,
+  sendEmail,
   profile,
 }: {
   item: BookingItem;
@@ -30,6 +32,7 @@ export function AttendeeForm({
   claim?: (id: number) => Promise<void>;
   useProfile?: (id: number, attendee: { name: string; email: string; phone: string }) => Promise<void>;
   updateAttendee?: (id: number, attendee: { name: string; email: string; phone: string }) => Promise<void>;
+  sendEmail?: (id: number, attendee: { name: string; email: string; phone: string }) => Promise<void>;
   profile?: UserProfileData | null;
 }) {
   const [name, setName] = useState(item.attendeeName || "");
@@ -45,6 +48,7 @@ export function AttendeeForm({
   const [cameraError, setCameraError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const cameraRequestIdRef = useRef(0);
 
   const isBuyerTicket = index === 0;
   const hasProfileFace = Boolean(profile?.hasFaceScan || profile?.hasFaceRegistered);
@@ -132,15 +136,7 @@ export function AttendeeForm({
     setCameraError(null);
     setIsCameraActive(true);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
-        audio: false,
-      });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
+      await startCameraStreamRef(streamRef, videoRef, cameraRequestIdRef);
     } catch (err: any) {
       console.error(err);
       setIsCameraActive(false);
@@ -150,10 +146,7 @@ export function AttendeeForm({
   }
 
   function stopCamera() {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    }
+    stopCameraStreamRef(streamRef, cameraRequestIdRef, videoRef);
     setIsCameraActive(false);
   }
 
@@ -571,11 +564,38 @@ export function AttendeeForm({
       )}
 
       {item.ticketCode && (
-        <div className="issued-ticket-code">
-          <Check size={14} />
-          <span>
-            Mã vé: <code>{item.ticketCode}</code>
+        <div className="issued-ticket-code" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+            <Check size={14} />
+            <span>
+              Mã vé: <code>{item.ticketCode}</code>
+            </span>
           </span>
+          {item.status === "issued" && !item.hasActiveClaimLink && hasValidAttendee && sendEmail && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                void sendEmail(item.id, attendee).catch(() => {});
+              }}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "5px",
+                background: "#0284c7",
+                color: "#ffffff",
+                border: "none",
+                borderRadius: "6px",
+                padding: "5px 10px",
+                fontSize: "12px",
+                fontWeight: 600,
+                cursor: pending ? "not-allowed" : "pointer",
+              }}
+            >
+              <Mail size={13} />
+              Gửi (lại) email vé
+            </button>
+          )}
         </div>
       )}
     </section>
@@ -987,6 +1007,12 @@ export default function BookingCheckout({
                         "Đã lưu thông tin người tham dự."
                       );
                     }}
+                    sendEmail={async (id, att) => {
+                      await mutate(
+                        () => customerApi.sendItemEmail(code, id, att),
+                        `Đã gửi email vé đến ${att.email}.`
+                      );
+                    }}
                   />
                 ))}
                 {freePending.length > 0 && !expired && (
@@ -1018,7 +1044,7 @@ export default function BookingCheckout({
                       </summary>
                       <code className="ticket-code-tag">{item.ticketCode}</code>
                       {item.ticketCode && (
-                        <DynamicTicketQr className="issued-qr" ticketCode={item.ticketCode} size={140} />
+                        <DynamicTicketQr className="issued-qr" orderCode={code} itemId={item.id} ticketCode={item.ticketCode} size={140} />
                       )}
                       <p className="booking-help">
                         {item.hasFaceId

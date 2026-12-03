@@ -53,11 +53,14 @@ public record ClaimTicketDto(
     string? Location = null,
     DateTime? StartTime = null,
     DateTime? EndTime = null,
-    string? FaceImage = null);
+    string? FaceImage = null,
+    string? DynamicQrPayload = null,
+    int? DynamicQrSecondsLeft = null);
 public record CustomerTicketDto(string OrderCode, int ItemId, string EventTitle, string Location,
     DateTime StartTime, DateTime EndTime, string Gate, string TicketTypeName, decimal Price,
     string TicketCode, string QrCodeUrl, string? AttendeeName, bool HasFaceId, string Status,
-    DateTime? CheckedInAt, int? TicketId = null, string? AttendeeFaceUrl = null);
+    DateTime? CheckedInAt, int? TicketId = null, string? AttendeeFaceUrl = null,
+    string? AttendeeEmail = null, string? AttendeePhone = null);
 public record CustomerTicketsDto(IReadOnlyList<BookingDto> PendingOrders, IReadOnlyList<CustomerTicketDto> Tickets,
     int Page, int TotalPages, int TotalCount, int AllCount, int FreeCount, int PaidCount, int MissingFaceCount, DateTime ServerTime);
 public record DigitalPassDto(CustomerTicketDto Ticket, string? FaceImage);

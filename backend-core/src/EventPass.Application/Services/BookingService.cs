@@ -12,6 +12,7 @@ namespace EventPass.Application.Services;
 public class BookingService(IBookingRepository repository, IAiServiceClient ai,
     IBookingPaymentDetails paymentDetails, IBookingFaceImageProtector imageProtector,
     IBookingEmailSender emailSender, IFileStorageService fileStorageService,
+    IDynamicQrService dynamicQrService,
     ILogger<BookingService> logger) : IBookingService, IBookingPaymentReceiver
 {
     // Lấy tên, ảnh đại diện và số vé còn hiệu lực cho thanh điều hướng khách hàng.
@@ -365,6 +366,14 @@ public class BookingService(IBookingRepository repository, IAiServiceClient ai,
             tickets.Count(t => !t.HasFaceId && t.Status == "valid"), DateTime.UtcNow);
     }
 
+    public Task<DynamicQrPayload> GetDynamicQrAsync(int userId, string code, int itemId, CancellationToken ct) =>
+        WithOrder(userId, code, o =>
+        {
+            var item = o.Items.SingleOrDefault(i => i.Id == itemId && i.Status == "issued" && i.TicketDetail != null)
+                ?? throw new BookingException(404, "Không tìm thấy thẻ vé.");
+            return Task.FromResult(dynamicQrService.Generate(item.TicketDetail!.TicketCode));
+        }, ct);
+
     public Task<DigitalPassDto> GetPassAsync(int userId, string code, int itemId, CancellationToken ct) =>
         WithOrder(userId, code, o =>
         {
@@ -460,6 +469,8 @@ public class BookingService(IBookingRepository repository, IAiServiceClient ai,
             : item.FaceImageContentType?.Contains('|') == true ? item.FaceImageContentType.Split('|')[1]
             : null;
 
+        var qrPayload = !string.IsNullOrWhiteSpace(ticketCode) ? dynamicQrService.Generate(ticketCode) : null;
+
         return new(
             order.Event.Title,
             item.Ticket.Name,
@@ -471,7 +482,9 @@ public class BookingService(IBookingRepository repository, IAiServiceClient ai,
             order.Event.Location,
             order.Event.StartTime,
             order.Event.EndTime,
-            faceUrl
+            faceUrl,
+            qrPayload?.Payload,
+            qrPayload?.SecondsLeft
         );
     }
 
@@ -523,7 +536,7 @@ public class BookingService(IBookingRepository repository, IAiServiceClient ai,
         return new(order.OrderCode, item.Id, order.Event.Title, order.Event.Location, order.Event.StartTime, order.Event.EndTime,
             string.Join(" • ", order.Event.Kiosks.Where(k => k.IsActive).Select(k => k.Name)), item.Ticket.Name, item.UnitPrice,
             ticket.TicketCode, ticket.QrCodeUrl, item.AttendeeName, hasFace, status, ticket.CheckedInAt,
-            ticket.Id, faceUrl);
+            ticket.Id, faceUrl, item.AttendeeEmail, item.AttendeePhone);
     }
 
     private async Task<T> WithOrder<T>(int userId, string code, Func<Order, Task<T>> action, CancellationToken ct)
@@ -613,12 +626,79 @@ public class BookingService(IBookingRepository repository, IAiServiceClient ai,
     private async Task SendEmail(int userId, string code, CancellationToken ct)
     {
         var dto = await GetAsync(userId, code, ct);
-        if (dto.EmailSent || !dto.Items.Any(i => i.Status == "issued")) return;
+        var issuedItems = dto.Items.Where(i => i.Status == "issued").ToList();
+        if (dto.EmailSent || issuedItems.Count == 0) return;
         var user = await repository.GetUserAsync(userId, ct);
         if (user == null) return;
-        if (await emailSender.SendAsync(new BookingEmail(user.Email, dto.OrderCode, dto.EventTitle, dto.Location,
-                dto.StartTime, dto.Items.Where(i => i.Status == "issued").ToList()), ct))
+
+        // Gom vé đã phát hành theo từng địa chỉ email người tham dự (không phân biệt hoa/thường)
+        var groups = issuedItems
+            .GroupBy(
+                i => string.IsNullOrWhiteSpace(i.AttendeeEmail) ? user.Email : i.AttendeeEmail.Trim(),
+                StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var anySent = false;
+        foreach (var group in groups)
+        {
+            if (await emailSender.SendAsync(new BookingEmail(group.Key, dto.OrderCode, dto.EventTitle, dto.Location,
+                    dto.StartTime, group.ToList()), ct))
+                anySent = true;
+        }
+
+        // Nếu người mua đặt hộ hoàn toàn cho email khác, gửi thêm 1 bản tổng hợp về email tài khoản người mua
+        if (!string.IsNullOrWhiteSpace(user.Email) &&
+            !groups.Any(g => string.Equals(g.Key, user.Email.Trim(), StringComparison.OrdinalIgnoreCase)))
+        {
+            if (await emailSender.SendAsync(new BookingEmail(user.Email.Trim(), dto.OrderCode, dto.EventTitle, dto.Location,
+                    dto.StartTime, issuedItems), ct))
+                anySent = true;
+        }
+
+        if (anySent)
             await WithOrder(userId, code, o => { o.ConfirmationEmailSentAt = DateTime.UtcNow; return Task.FromResult(true); }, ct);
+    }
+
+    public async Task<BookingDto> SendItemEmailAsync(int userId, string code, int itemId, AttendeeRequest? attendee, CancellationToken ct)
+    {
+        if (attendee != null)
+        {
+            ValidateAttendee(attendee);
+            await WithOrder(userId, code, o =>
+            {
+                var target = o.Items.SingleOrDefault(i => i.Id == itemId)
+                    ?? throw new BookingException(404, "Không tìm thấy vé trong đơn.");
+                var sameInfo = string.Equals(target.AttendeeName, attendee.Name.Trim(), StringComparison.Ordinal)
+                    && string.Equals(target.AttendeeEmail, attendee.Email.Trim(), StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(target.AttendeePhone, attendee.Phone.Trim(), StringComparison.Ordinal);
+                if (sameInfo) return Task.FromResult(false);
+
+                var editable = EditableItem(o, itemId);
+                editable.AttendeeName = attendee.Name.Trim();
+                editable.AttendeeEmail = attendee.Email.Trim();
+                editable.AttendeePhone = attendee.Phone.Trim();
+                return Task.FromResult(true);
+            }, ct);
+        }
+
+        var dto = await GetAsync(userId, code, ct);
+        var item = dto.Items.SingleOrDefault(i => i.Id == itemId)
+            ?? throw new BookingException(404, "Không tìm thấy vé trong đơn.");
+        if (item.Status != "issued" || string.IsNullOrWhiteSpace(item.TicketCode))
+            throw new BookingException(409, "Vé chưa được phát hành nên chưa thể gửi email.");
+        if (string.IsNullOrWhiteSpace(item.AttendeeName) || string.IsNullOrWhiteSpace(item.AttendeeEmail) || string.IsNullOrWhiteSpace(item.AttendeePhone))
+            throw new BookingException(422, "Vui lòng điền đầy đủ họ tên, số điện thoại và email nhận vé.");
+
+        var sent = await emailSender.SendAsync(
+            new BookingEmail(item.AttendeeEmail.Trim(), dto.OrderCode, dto.EventTitle, dto.Location, dto.StartTime, [item]),
+            ct);
+        if (!sent)
+            throw new BookingException(502, "Không thể gửi email vé lúc này. Vui lòng thử lại sau.");
+
+        if (!dto.EmailSent)
+            await WithOrder(userId, code, o => { o.ConfirmationEmailSentAt ??= DateTime.UtcNow; return Task.FromResult(true); }, ct);
+
+        return await GetAsync(userId, code, ct);
     }
 
     private static double CosineDistance(float[] a, float[] b)

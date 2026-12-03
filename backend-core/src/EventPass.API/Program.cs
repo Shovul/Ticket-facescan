@@ -184,6 +184,7 @@ builder.Services.AddScoped<IBookingPaymentReceiver>(sp => sp.GetRequiredService<
 builder.Services.AddScoped<IBookingPaymentDetails, BookingPaymentDetails>();
 builder.Services.AddScoped<IBookingFaceImageProtector, BookingFaceImageProtector>();
 builder.Services.AddScoped<IBookingEmailSender, BookingEmailSender>();
+builder.Services.AddSingleton<IDynamicQrService, DynamicQrService>();
 builder.Services.AddDataProtection();
 builder.Services.AddHostedService<BookingExpirationWorker>();
 
