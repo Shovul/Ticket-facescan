@@ -5,7 +5,7 @@ interface KioskLockModalProps {
 }
 
 export const KioskLockModal: React.FC<KioskLockModalProps> = ({ onUnlock }) => {
-  const [lockCode, setLockCode] = useState("stk_live_2b1");
+  const [lockCode, setLockCode] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -61,33 +61,6 @@ export const KioskLockModal: React.FC<KioskLockModalProps> = ({ onUnlock }) => {
             </svg>
           </button>
         </form>
-
-        <div style={{ fontSize: "11.5px", color: "var(--text-muted)", marginTop: "14px", lineHeight: "1.6" }}>
-          <div>Khóa bảo mật Kiosk thực tế trong CSDL:</div>
-          <div style={{ marginTop: "6px", display: "flex", flexWrap: "wrap", gap: "6px", justifyContent: "center" }}>
-            <span
-              style={{ cursor: "pointer", background: "#011522", padding: "3px 8px", borderRadius: "4px", color: "var(--color-mint)", border: "1px solid var(--border-color)" }}
-              onClick={() => setLockCode("SGU-KIOSK-LOCAL-2026")}
-              title="Bấm để điền mã Kiosk sự kiện 1"
-            >
-              SGU-KIOSK-LOCAL-2026 (Sự kiện 1)
-            </span>
-            <span
-              style={{ cursor: "pointer", background: "#011522", padding: "3px 8px", borderRadius: "4px", color: "var(--color-mint)", border: "1px solid var(--border-color)" }}
-              onClick={() => setLockCode("stk_live_716")}
-              title="Bấm để điền mã Kiosk sự kiện 2"
-            >
-              stk_live_716 (Sự kiện 2 - TechDay)
-            </span>
-            <span
-              style={{ cursor: "pointer", background: "#011522", padding: "3px 8px", borderRadius: "4px", color: "var(--color-mint)", border: "1px solid var(--border-color)" }}
-              onClick={() => setLockCode("stk_live_2b1")}
-              title="Bấm để điền mã Kiosk sự kiện 7"
-            >
-              stk_live_2b1 (Sự kiện 7 - E-Sports)
-            </span>
-          </div>
-        </div>
       </div>
     </div>
   );
